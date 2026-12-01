@@ -1,10 +1,18 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: order-api
-  namespace: order-production-006
+  name: order
+  namespace: order-production-009
 data:
-  server.py: "from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer\n\
-    class Handler(BaseHTTPRequestHandler):\n    def do_GET(self):\n        self.send_response(200)\n\
-    \        self.end_headers()\n        self.wfile.write(b\"Order API available\\\
-    n\")\nThreadingHTTPServer((\"0.0.0.0\",8080),Handler).serve_forever()\n"
+  app.py: "from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer\nimport\
+    \ urllib.request, time, threading\nfrom collections import Counter\ncounts=Counter();\
+    \ lock=threading.Lock()\nclass Handler(BaseHTTPRequestHandler):\n def do_GET(self):\n\
+    \  start=time.monotonic(); status=200; body='OK'\n  if self.path=='/metrics':\n\
+    \   with lock:\n    body=''.join('lab_http_requests_total{route=\"%s\",code=\"\
+    %s\"} %s\\n'%(r,c,n) for (r,c),n in counts.items())\n  elif self.path=='/order':\n\
+    \   try:\n    with urllib.request.urlopen('http://inventory/check',timeout=3)\
+    \ as r: r.read()\n    body='Order confirmed'\n   except Exception as e:\n    print(repr(e),flush=True);\
+    \ status=503; body='Order unavailable'\n  elif self.path=='/check': body='Available'\n\
+    \  elif self.path!='/health': status=404; body='Not found'\n  if self.path!='/metrics':\n\
+    \   with lock: counts[(self.path,str(status))]+=1\n  self.send_response(status);\
+    \ self.end_headers(); self.wfile.write(body.encode())\nThreadingHTTPServer(('0.0.0.0',8080),Handler).serve_forever()\n"
