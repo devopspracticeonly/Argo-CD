@@ -1,14 +1,12 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: checkout
-  namespace: payment-production-010
-  labels:
-    app: checkout
+  name: reference-web
+  namespace: web-production-011
 spec:
   selector:
-    app: checkout
+    app: reference-web
   ports:
   - name: http
     port: 80
-    targetPort: 8080
+    targetPort: 80

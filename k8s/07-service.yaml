@@ -1,14 +1,12 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: payment
-  namespace: payment-production-010
-  labels:
-    app: payment
+  name: production-web
+  namespace: web-production-011
 spec:
   selector:
-    app: payment
+    app: production-web
   ports:
   - name: http
     port: 80
-    targetPort: 8080
+    targetPort: 80
