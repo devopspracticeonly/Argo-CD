@@ -1,1 +1,2 @@
-Deploy k8s via a dedicated Argo CD Application or safely replace the existing source. Port-forward svc/order 18090:80 in order-production-009. Test /health and /order. Do not inspect manifests before blind troubleshooting. Fault scoped to lab workloads. No live cluster test.
+# INC-010 blind lab
+Use a separate Git branch and Argo CD application targeting payment-production-010. Sync k8s. Do not inspect manifests until investigation requires it. Port-forward svc/checkout 18100:80 in this namespace. Test /health and /checkout. Import monitoring JSON and select Prometheus. Metrics require existing kube-state-metrics and kubelet scraping. No application metrics are configured. Lab only; no shared infrastructure changes.
