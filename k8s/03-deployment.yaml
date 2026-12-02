@@ -11,6 +11,7 @@ spec:
   template:
     metadata:
       labels: *id001
+        app: reference-web
     spec:
       containers:
       - name: nginx
