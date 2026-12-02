@@ -31,4 +31,4 @@ spec:
             port: 80
           periodSeconds: 3
         securityContext:
-          readOnlyRootFilesystem: true
+          readOnlyRootFilesystem: false
