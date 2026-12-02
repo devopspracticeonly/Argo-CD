@@ -7,9 +7,12 @@ spec:
   replicas: 2
   selector:
     matchLabels: &id001
+      app: production-web
   template:
     metadata:
       labels: *id001
+        app: production-web
+        
     spec:
       containers:
       - name: nginx
@@ -30,4 +33,4 @@ spec:
             port: 80
           periodSeconds: 3
         securityContext:
-          readOnlyRootFilesystem: false
+          readOnlyRootFilesystem: true
