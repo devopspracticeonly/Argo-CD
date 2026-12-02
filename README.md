@@ -1,2 +1,2 @@
-# INC-011 blind lab
-Deploy k8s/ through a separate Argo CD application and branch, namespace web-production-011. No custom application code. Do not inspect manifest differences before investigation. Reference port-forward: kubectl -n web-production-011 port-forward svc/reference-web 18110:80. Production port-forward: kubectl -n web-production-011 port-forward svc/production-web 18111:80 (may fail while pods restart). Run traffic script. Import dashboard using existing Prometheus. No HTTP metrics configured. Static validation only.
+# INC-001
+Deploy k8s via Argo CD. Port-forward svc/checkout-api 18091:80 in checkout-production-001. Test /health and /checkout. Import monitoring dashboard and select Prometheus. Infrastructure metrics require existing kube-state-metrics and cAdvisor scrapes. HTTP metrics are not instrumented; use traffic script. Lab fault is embedded in manifests; avoid inspecting until investigation. Static validation only.

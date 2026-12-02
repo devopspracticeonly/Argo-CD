@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: checkout-api
+  namespace: checkout-production-001
+data:
+  app.py: "from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer\nimport\
+    \ urllib.request\nclass Handler(BaseHTTPRequestHandler):\n def do_GET(self):\n\
+    \  status=200; body='OK'\n  if self.path == '/checkout':\n   try:\n    with urllib.request.urlopen('http://inventory-api/stock',timeout=3)\
+    \ as r: body='Checkout successful: '+r.read().decode()\n   except Exception as\
+    \ e:\n    status=503; body='Checkout dependency unavailable'; print(str(e),flush=True)\n\
+    \  elif self.path == '/stock': body='In stock'\n  self.send_response(status);\
+    \ self.end_headers(); self.wfile.write(body.encode())\nThreadingHTTPServer(('0.0.0.0',8080),Handler).serve_forever()\n"

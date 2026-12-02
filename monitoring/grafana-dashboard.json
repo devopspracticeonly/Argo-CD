@@ -1,4 +1,12 @@
 {
+  "title": "INC-001 Infrastructure baseline",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
   "__inputs": [
     {
       "name": "DS_PROMETHEUS",
@@ -8,20 +16,11 @@
       "pluginName": "Prometheus"
     }
   ],
-  "title": "INC-011 Web availability",
-  "uid": "inc011-web",
-  "schemaVersion": 39,
-  "version": 1,
-  "refresh": "10s",
-  "time": {
-    "from": "now-30m",
-    "to": "now"
-  },
   "panels": [
     {
       "id": 1,
+      "title": "Available replicas",
       "type": "timeseries",
-      "title": "Ready pods",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -34,12 +33,8 @@
       },
       "targets": [
         {
-          "refId": "A",
-          "expr": "sum(kube_pod_status_ready{namespace=\"web-production-011\",condition=\"true\"})",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          }
+          "expr": "kube_deployment_status_replicas_available{namespace=\"checkout-production-001\"}",
+          "refId": "A"
         }
       ],
       "fieldConfig": {
@@ -51,8 +46,8 @@
     },
     {
       "id": 2,
+      "title": "Ready pods",
       "type": "timeseries",
-      "title": "Restarts",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -65,12 +60,8 @@
       },
       "targets": [
         {
-          "refId": "A",
-          "expr": "sum by(pod)(kube_pod_container_status_restarts_total{namespace=\"web-production-011\"})",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          }
+          "expr": "sum(kube_pod_status_ready{namespace=\"checkout-production-001\",condition=\"true\"})",
+          "refId": "A"
         }
       ],
       "fieldConfig": {
@@ -82,8 +73,8 @@
     },
     {
       "id": 3,
+      "title": "Restarts",
       "type": "timeseries",
-      "title": "CrashLoopBackOff",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -96,12 +87,8 @@
       },
       "targets": [
         {
-          "refId": "A",
-          "expr": "kube_pod_container_status_waiting_reason{namespace=\"web-production-011\",reason=\"CrashLoopBackOff\"}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          }
+          "expr": "sum(increase(kube_pod_container_status_restarts_total{namespace=\"checkout-production-001\"}[5m]))",
+          "refId": "A"
         }
       ],
       "fieldConfig": {
@@ -113,8 +100,8 @@
     },
     {
       "id": 4,
+      "title": "CPU cores",
       "type": "timeseries",
-      "title": "Available replicas",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -127,12 +114,8 @@
       },
       "targets": [
         {
-          "refId": "A",
-          "expr": "kube_deployment_status_replicas_available{namespace=\"web-production-011\"}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          }
+          "expr": "sum by(pod)(rate(container_cpu_usage_seconds_total{namespace=\"checkout-production-001\",container=\"app\"}[5m]))",
+          "refId": "A"
         }
       ],
       "fieldConfig": {
@@ -144,8 +127,8 @@
     },
     {
       "id": 5,
+      "title": "Memory",
       "type": "timeseries",
-      "title": "CPU cores",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -158,25 +141,21 @@
       },
       "targets": [
         {
-          "refId": "A",
-          "expr": "sum by(pod)(rate(container_cpu_usage_seconds_total{namespace=\"web-production-011\",container=\"nginx\"}[5m]))",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          }
+          "expr": "sum by(pod)(container_memory_working_set_bytes{namespace=\"checkout-production-001\",container=\"app\"})",
+          "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "bytes"
         },
         "overrides": []
       }
     },
     {
       "id": 6,
+      "title": "CPU throttling %",
       "type": "timeseries",
-      "title": "Memory",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -189,17 +168,13 @@
       },
       "targets": [
         {
-          "refId": "A",
-          "expr": "sum by(pod)(container_memory_working_set_bytes{namespace=\"web-production-011\",container=\"nginx\"})",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          }
+          "expr": "100 * sum by(pod)(rate(container_cpu_cfs_throttled_periods_total{namespace=\"checkout-production-001\",container=\"app\"}[5m])) / sum by(pod)(rate(container_cpu_cfs_periods_total{namespace=\"checkout-production-001\",container=\"app\"}[5m]))",
+          "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "bytes"
+          "unit": "percent"
         },
         "overrides": []
       }

@@ -1,32 +1,57 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: reference-web
-  namespace: web-production-011
+  name: checkout-api
+  namespace: checkout-production-001
 spec:
   replicas: 2
   selector:
-    matchLabels: &id001
-      app: reference-web
+    matchLabels:
+      app: checkout-api
   template:
     metadata:
-      labels: *id001
+      labels:
+        app: checkout-api
     spec:
       containers:
-      - name: nginx
-        image: nginx:1.28-alpine
+      - name: app
+        image: python:3.12-alpine
+        command:
+        - python
+        - -u
+        - /app/app.py
         ports:
-        - name: http
-          containerPort: 80
+        - containerPort: 8080
         resources:
           requests:
-            cpu: 25m
+            cpu: 20m
             memory: 32Mi
           limits:
-            cpu: 200m
+            cpu: 250m
             memory: 128Mi
         readinessProbe:
           httpGet:
-            path: /
-            port: 80
-          periodSeconds: 3
+            path: /health
+            port: 8080
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+        volumeMounts:
+        - name: code
+          mountPath: /app
+      volumes:
+      - name: code
+        configMap:
+          name: checkout-api
+      dnsPolicy: None
+      dnsConfig:
+        nameservers:
+        - 127.0.0.1
+        searches:
+        - checkout-production-001.svc.cluster.local
+        - svc.cluster.local
+        - cluster.local
+        options:
+        - name: ndots
+          value: '5'
