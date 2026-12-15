@@ -1,2 +1,0 @@
-# INC-001
-Deploy k8s via Argo CD. Port-forward svc/checkout-api 18091:80 in checkout-production-001. Test /health and /checkout. Import monitoring dashboard and select Prometheus. Infrastructure metrics require existing kube-state-metrics and cAdvisor scrapes. HTTP metrics are not instrumented; use traffic script. Lab fault is embedded in manifests; avoid inspecting until investigation. Static validation only.
