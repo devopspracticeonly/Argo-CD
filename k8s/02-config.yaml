@@ -1,0 +1,58 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: checkout-api-config
+  namespace: inc-023
+  labels:
+    app: checkout-api
+    sre-lab: inc-023
+data:
+  app.py: "import json\nimport os\nimport threading\nimport time\nimport urllib.request\nimport urllib.error\nfrom\
+    \ collections import Counter\nfrom http.server import BaseHTTPRequestHandler, ThreadingHTTPServer\n\nCOMPONENT\
+    \ = os.environ.get(\"COMPONENT\", \"checkout\")\nPORT = int(os.environ.get(\"PORT\", \"8080\"))\nPAYMENT_URL\
+    \ = os.environ.get(\"PAYMENT_URL\", \"http://payment-api:8081/authorize\")\nROUTE = \"/checkout\" if COMPONENT\
+    \ == \"checkout\" else \"/authorize\"\nLAB = \"inc-023\"\nBUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5,\
+    \ 1, 2, 5]\nLOCK = threading.Lock()\nrequests = Counter({200: 0, 503: 0})\nduration_buckets = Counter({b: 0\
+    \ for b in BUCKETS})\nduration_sum = 0.0\nduration_count = 0\ndependency = Counter({\"success\": 0, \"failure\"\
+    : 0})\n\ndef metric_lines():\n    tags = f'lab=\"{LAB}\",component=\"{COMPONENT}\"'\n    route_tags = tags +\
+    \ f',route=\"{ROUTE}\"'\n    with LOCK:\n        lines = [\n            '# HELP sre_lab_process_healthy Process\
+    \ is serving metrics.',\n            '# TYPE sre_lab_process_healthy gauge',\n            f'sre_lab_process_healthy{{{tags}}}\
+    \ 1',\n            '# HELP sre_lab_process_cpu_seconds_total Process CPU time in seconds.',\n            '#\
+    \ TYPE sre_lab_process_cpu_seconds_total counter',\n            f'sre_lab_process_cpu_seconds_total{{{tags}}}\
+    \ {time.process_time():.9f}',\n            '# HELP sre_lab_http_requests_total Completed business HTTP requests.',\n\
+    \            '# TYPE sre_lab_http_requests_total counter',\n        ]\n        lines.extend(f'sre_lab_http_requests_total{{{route_tags},status=\"\
+    {code}\"}} {n}' for code,n in sorted(requests.items()))\n        lines += ['# HELP sre_lab_http_request_duration_seconds\
+    \ Business request duration.',\n                  '# TYPE sre_lab_http_request_duration_seconds histogram']\n\
+    \        for b in BUCKETS:\n            lines.append(f'sre_lab_http_request_duration_seconds_bucket{{{route_tags},le=\"\
+    {b:g}\"}} {duration_buckets[b]}')\n        lines += [f'sre_lab_http_request_duration_seconds_bucket{{{route_tags},le=\"\
+    +Inf\"}} {duration_count}',\n                  f'sre_lab_http_request_duration_seconds_sum{{{route_tags}}} {duration_sum:.9f}',\n\
+    \                  f'sre_lab_http_request_duration_seconds_count{{{route_tags}}} {duration_count}']\n      \
+    \  if COMPONENT == \"checkout\":\n            lines += ['# HELP sre_lab_dependency_requests_total Payment dependency\
+    \ calls.',\n                      '# TYPE sre_lab_dependency_requests_total counter']\n            lines.extend(f'sre_lab_dependency_requests_total{{{tags},dependency=\"\
+    payment\",outcome=\"{result}\"}} {n}'\n                         for result,n in sorted(dependency.items()))\n\
+    \    return (\"\\n\".join(lines) + \"\\n\").encode()\n\nclass Handler(BaseHTTPRequestHandler):\n    def send_body(self,\
+    \ status, body, content_type=\"application/json\"):\n        data = body if isinstance(body, bytes) else json.dumps(body).encode()\n\
+    \        self.send_response(status)\n        self.send_header(\"Content-Type\", content_type)\n        self.send_header(\"\
+    Content-Length\", str(len(data)))\n        self.end_headers()\n        self.wfile.write(data)\n\n    def do_GET(self):\n\
+    \        if self.path in (\"/healthz\", \"/readyz\"):\n            self.send_body(200, {\"status\": \"ok\",\
+    \ \"component\": COMPONENT})\n        elif self.path == \"/metrics\":\n            self.send_body(200, metric_lines(),\
+    \ \"text/plain; version=0.0.4; charset=utf-8\")\n        else:\n            self.send_body(404, {\"error\":\
+    \ \"not_found\"})\n\n    def do_POST(self):\n        global duration_count, duration_sum\n        if self.path\
+    \ != ROUTE:\n            self.send_body(404, {\"error\": \"not_found\"})\n            return\n        length\
+    \ = int(self.headers.get(\"Content-Length\", \"0\"))\n        if length:\n            self.rfile.read(length)\n\
+    \        start = time.monotonic()\n        status = 200\n        outcome = None\n        if COMPONENT == \"\
+    checkout\":\n            try:\n                req = urllib.request.Request(PAYMENT_URL, data=b\"{}\", method=\"\
+    POST\",\n                                             headers={\"Content-Type\": \"application/json\"})\n  \
+    \              with urllib.request.urlopen(req, timeout=2) as response:\n                    answer = json.load(response)\n\
+    \                    if response.status != 200 or not answer.get(\"authorized\"):\n                        raise\
+    \ RuntimeError(\"payment authorization unsuccessful\")\n                outcome = \"success\"\n            \
+    \    body = {\"status\": \"completed\", \"transaction\": \"simulated\"}\n            except (OSError, ValueError,\
+    \ RuntimeError, urllib.error.URLError) as exc:\n                outcome = \"failure\"\n                status\
+    \ = 503\n                body = {\"status\": \"unavailable\", \"message\": \"Checkout temporarily unavailable\"\
+    }\n                print(f\"component=checkout event=dependency_failure error={exc!s}\", flush=True)\n     \
+    \   else:\n            body = {\"authorized\": True, \"transaction\": \"simulated\"}\n        elapsed = time.monotonic()\
+    \ - start\n        with LOCK:\n            requests[status] += 1\n            duration_sum += elapsed\n    \
+    \        duration_count += 1\n            for b in BUCKETS:\n                if elapsed <= b:\n            \
+    \        duration_buckets[b] += 1\n            if outcome:\n                dependency[outcome] += 1\n     \
+    \   self.send_body(status, body)\n\nif __name__ == \"__main__\":\n    print(f\"component={COMPONENT} listening={PORT}\"\
+    , flush=True)\n    ThreadingHTTPServer((\"0.0.0.0\", PORT), Handler).serve_forever()\n"

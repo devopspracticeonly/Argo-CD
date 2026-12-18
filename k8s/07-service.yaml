@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: payment-api
+  namespace: inc-023
+  labels:
+    app: payment-api
+    sre-lab: inc-023
+  annotations:
+    prometheus.io/scrape: 'true'
+    prometheus.io/port: '8081'
+    prometheus.io/path: /metrics
+spec:
+  type: ClusterIP
+  selector:
+    app: payment-api
+    sre-lab: inc-023
+  ports:
+  - name: http
+    port: 8081
+    targetPort: http
+    protocol: TCP
