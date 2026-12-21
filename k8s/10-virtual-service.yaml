@@ -1,0 +1,48 @@
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: bookinfo
+  namespace: istio-bookinfo
+  labels:
+    practice-lab: istio-bookinfo
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+spec:
+  hosts:
+  - '*'
+  gateways:
+  - bookinfo
+  http:
+  - route:
+    - destination:
+        host: productpage
+        port:
+          number: 9080
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: reviews
+  namespace: istio-bookinfo
+  labels:
+    practice-lab: istio-bookinfo
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+spec:
+  hosts:
+  - reviews
+  http:
+  - route:
+    - destination:
+        host: reviews
+        subset: v1
+        port:
+          number: 9080
+      weight: 100
+    - destination:
+        host: reviews
+        subset: v2
+        port:
+          number: 9080
+      weight: 0

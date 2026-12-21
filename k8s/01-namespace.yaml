@@ -1,6 +1,11 @@
+---
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: inc-023
+  name: istio-bookinfo
   labels:
-    sre-lab: inc-023
+    istio-injection: enabled
+    bookinfo-lab: 'true'
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

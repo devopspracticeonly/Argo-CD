@@ -8,40 +8,24 @@
       "pluginName": "Prometheus"
     }
   ],
-  "__requires": [
-    {
-      "type": "datasource",
-      "id": "prometheus",
-      "name": "Prometheus",
-      "version": "1.0.0"
-    }
-  ],
-  "id": null,
-  "uid": "inc-023-checkout-lab",
-  "title": "INC-023 | Checkout incident lab",
-  "tags": [
-    "sre",
-    "kind",
-    "inc-023"
-  ],
+  "title": "Istio Bookinfo GitOps Lab",
+  "uid": "istio-bookinfo-gitops-lab",
   "schemaVersion": 39,
   "version": 1,
-  "timezone": "browser",
-  "editable": true,
-  "refresh": "15s",
   "time": {
-    "from": "now-15m",
+    "from": "now-30m",
     "to": "now"
   },
-  "templating": {
-    "list": []
-  },
+  "refresh": "10s",
+  "tags": [
+    "istio",
+    "practice"
+  ],
   "panels": [
     {
       "id": 1,
-      "title": "Checkout success rate",
+      "title": "Mesh request rate by destination",
       "type": "timeseries",
-      "description": "Transaction-level HTTP 200 percentage; during no traffic the ratio is undefined. Training target >=99%.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -55,35 +39,17 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "100*sum(rate(sre_lab_http_requests_total{lab=\"inc-023\",component=\"checkout\",route=\"/checkout\",status=\"200\"}[2m]))/sum(rate(sre_lab_http_requests_total{lab=\"inc-023\",component=\"checkout\",route=\"/checkout\"}[2m]))",
-          "legendFormat": "Checkout success",
+          "expr": "sum by (destination_service_name) (rate(istio_requests_total{reporter=\"source\",destination_service_namespace=\"istio-bookinfo\"}[5m]))",
+          "legendFormat": "{{destination_service_name}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
-          },
-          "range": true
+          }
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 95
-              },
-              {
-                "color": "green",
-                "value": 99
-              }
-            ]
-          }
+          "unit": "reqps"
         },
         "overrides": []
       },
@@ -97,9 +63,8 @@
     },
     {
       "id": 2,
-      "title": "Checkout 5xx rate",
+      "title": "HTTP response codes (source proxy)",
       "type": "timeseries",
-      "description": "5xx percent of completed checkout requests. Undefined when no traffic. Training warning 1%, critical 5%.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -113,35 +78,17 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "100*sum(rate(sre_lab_http_requests_total{lab=\"inc-023\",component=\"checkout\",route=\"/checkout\",status=~\"5..\"}[2m]))/sum(rate(sre_lab_http_requests_total{lab=\"inc-023\",component=\"checkout\",route=\"/checkout\"}[2m]))",
-          "legendFormat": "5xx %",
+          "expr": "sum by (response_code) (rate(istio_requests_total{reporter=\"source\",destination_service_namespace=\"istio-bookinfo\"}[5m]))",
+          "legendFormat": "{{response_code}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
-          },
-          "range": true
+          }
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 5
-              }
-            ]
-          }
+          "unit": "reqps"
         },
         "overrides": []
       },
@@ -155,9 +102,8 @@
     },
     {
       "id": 3,
-      "title": "HTTP responses per second",
+      "title": "HTTP 5xx percentage (source proxy)",
       "type": "timeseries",
-      "description": "Business responses (not health/metrics probes), grouped by producing component and status.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -171,18 +117,17 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (component,status) (rate(sre_lab_http_requests_total{lab=\"inc-023\"}[2m]))",
-          "legendFormat": "{{component}} HTTP {{status}}",
+          "expr": "100 * (sum(rate(istio_requests_total{reporter=\"source\",destination_service_namespace=\"istio-bookinfo\",response_code=~\"5..\"}[5m])) or (0 * sum(rate(istio_requests_total{reporter=\"source\",destination_service_namespace=\"istio-bookinfo\"}[5m])))) / (sum(rate(istio_requests_total{reporter=\"source\",destination_service_namespace=\"istio-bookinfo\"}[5m])) > 0)",
+          "legendFormat": "5xx %",
           "datasource": {
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
-          },
-          "range": true
+          }
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps"
+          "unit": "percent"
         },
         "overrides": []
       },
@@ -196,9 +141,8 @@
     },
     {
       "id": 4,
-      "title": "Business request latency",
+      "title": "P50 server latency",
       "type": "timeseries",
-      "description": "Approximate checkout percentiles from cumulative histogram buckets. Compare with healthy baseline; fast failures can have low latency.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -212,38 +156,17 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(sre_lab_http_request_duration_seconds_bucket{lab=\"inc-023\",component=\"checkout\",route=\"/checkout\"}[2m])))",
-          "legendFormat": "P50",
+          "expr": "histogram_quantile(0.5, sum by (le,destination_workload) (rate(istio_request_duration_milliseconds_bucket{reporter=\"destination\",destination_workload_namespace=\"istio-bookinfo\"}[5m])))",
+          "legendFormat": "{{destination_workload}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
-          },
-          "range": true
-        },
-        {
-          "refId": "B",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(sre_lab_http_request_duration_seconds_bucket{lab=\"inc-023\",component=\"checkout\",route=\"/checkout\"}[2m])))",
-          "legendFormat": "P95",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "range": true
-        },
-        {
-          "refId": "C",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(sre_lab_http_request_duration_seconds_bucket{lab=\"inc-023\",component=\"checkout\",route=\"/checkout\"}[2m])))",
-          "legendFormat": "P99",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "range": true
+          }
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "ms"
         },
         "overrides": []
       },
@@ -257,9 +180,8 @@
     },
     {
       "id": 5,
-      "title": "Payment dependency outcomes",
+      "title": "P95 server latency",
       "type": "timeseries",
-      "description": "Successful and failed payment dependency calls as observed by checkout; reflects outcome, not cause.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -273,18 +195,17 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (outcome) (rate(sre_lab_dependency_requests_total{lab=\"inc-023\"}[2m]))",
-          "legendFormat": "{{outcome}}",
+          "expr": "histogram_quantile(0.95, sum by (le,destination_workload) (rate(istio_request_duration_milliseconds_bucket{reporter=\"destination\",destination_workload_namespace=\"istio-bookinfo\"}[5m])))",
+          "legendFormat": "{{destination_workload}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
-          },
-          "range": true
+          }
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps"
+          "unit": "ms"
         },
         "overrides": []
       },
@@ -298,9 +219,8 @@
     },
     {
       "id": 6,
-      "title": "Business requests per second",
+      "title": "P99 server latency",
       "type": "timeseries",
-      "description": "Completed business requests per second; compare frontend and backend traffic.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -314,13 +234,51 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (component) (rate(sre_lab_http_requests_total{lab=\"inc-023\"}[2m]))",
-          "legendFormat": "{{component}}",
+          "expr": "histogram_quantile(0.99, sum by (le,destination_workload) (rate(istio_request_duration_milliseconds_bucket{reporter=\"destination\",destination_workload_namespace=\"istio-bookinfo\"}[5m])))",
+          "legendFormat": "{{destination_workload}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
-          },
-          "range": true
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "Reviews version traffic",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (destination_version) (rate(istio_requests_total{reporter=\"destination\",destination_workload_namespace=\"istio-bookinfo\",destination_app=\"reviews\"}[5m]))",
+          "legendFormat": "{{destination_version}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
         }
       ],
       "fieldConfig": {
@@ -338,51 +296,9 @@
       }
     },
     {
-      "id": 7,
-      "title": "Scraped application processes",
-      "type": "timeseries",
-      "description": "Number of currently scraped processes reporting healthy. Not end-to-end availability; missing series are not proof of an outage.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 24,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (component) (sre_lab_process_healthy{lab=\"inc-023\"})",
-          "legendFormat": "{{component}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
-    },
-    {
       "id": 8,
-      "title": "Process CPU usage",
+      "title": "Proxy response flags",
       "type": "timeseries",
-      "description": "CPU seconds per second, aggregated by application component; 1.0 equals one CPU core. Not node CPU or throttling.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -396,18 +312,17 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (component) (rate(sre_lab_process_cpu_seconds_total{lab=\"inc-023\"}[2m]))",
-          "legendFormat": "{{component}}",
+          "expr": "sum by (response_flags) (rate(istio_requests_total{reporter=\"source\",destination_service_namespace=\"istio-bookinfo\"}[5m]))",
+          "legendFormat": "{{response_flags}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
-          },
-          "range": true
+          }
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "cores"
+          "unit": "reqps"
         },
         "overrides": []
       },
@@ -419,5 +334,8 @@
         }
       }
     }
-  ]
+  ],
+  "templating": {
+    "list": []
+  }
 }

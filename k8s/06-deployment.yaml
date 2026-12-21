@@ -1,86 +1,202 @@
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: payment-api
-  namespace: inc-023
+  name: details-v1
+  namespace: istio-bookinfo
   labels:
-    app: payment-api
-    sre-lab: inc-023
+    practice-lab: istio-bookinfo
+    app: details
+    version: v1
 spec:
-  replicas: 2
+  replicas: 1
   selector:
-    matchLabels:
-      app: payment-api
-      sre-lab: inc-023
+    matchLabels: &id001
+      app: details
+      version: v1
+      practice-lab: istio-bookinfo
   template:
     metadata:
-      labels:
-        app: payment-api
-        sre-lab: inc-023
+      labels: *id001
+      annotations:
+        sidecar.istio.io/proxyCPU: 25m
+        sidecar.istio.io/proxyMemory: 64Mi
     spec:
-      automountServiceAccountToken: false
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 10001
-        runAsGroup: 10001
-        seccompProfile:
-          type: RuntimeDefault
+      serviceAccountName: bookinfo-details
       containers:
-      - name: payment-api
-        image: python:3.12-alpine
+      - name: details
+        image: registry.istio.io/release/examples-bookinfo-details-v1:1.20.3
         imagePullPolicy: IfNotPresent
-        command:
-        - python
-        - -B
-        - /app/app.py
-        env:
-        - name: COMPONENT
-          value: payment
-        - name: PORT
-          value: '8081'
-        - name: PYTHONUNBUFFERED
-          value: '1'
-        - name: PYTHONDONTWRITEBYTECODE
-          value: '1'
-        - name: NO_PROXY
-          value: '*'
         ports:
         - name: http
-          containerPort: 8081
+          containerPort: 9080
         readinessProbe:
-          httpGet:
-            path: /readyz
-            port: http
-          initialDelaySeconds: 2
+          tcpSocket:
+            port: 9080
+          initialDelaySeconds: 5
           periodSeconds: 5
-          timeoutSeconds: 2
-          failureThreshold: 3
-        livenessProbe:
-          httpGet:
-            path: /healthz
-            port: http
-          initialDelaySeconds: 2
-          periodSeconds: 5
-          timeoutSeconds: 2
-          failureThreshold: 3
         resources:
           requests:
             cpu: 25m
-            memory: 32Mi
-          limits:
-            cpu: 250m
-            memory: 128Mi
-        securityContext:
-          allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: true
-          capabilities:
-            drop:
-            - ALL
+            memory: 64Mi
         volumeMounts:
-        - name: app
-          mountPath: /app
-          readOnly: true
+        - name: tmp
+          mountPath: /tmp
       volumes:
-      - name: app
-        configMap:
-          name: payment-api-config
+      - name: tmp
+        emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ratings-v1
+  namespace: istio-bookinfo
+  labels:
+    practice-lab: istio-bookinfo
+    app: ratings
+    version: v1
+spec:
+  replicas: 1
+  selector:
+    matchLabels: &id001
+      app: ratings
+      version: v1
+      practice-lab: istio-bookinfo
+  template:
+    metadata:
+      labels: *id001
+      annotations:
+        sidecar.istio.io/proxyCPU: 25m
+        sidecar.istio.io/proxyMemory: 64Mi
+    spec:
+      serviceAccountName: bookinfo-ratings
+      containers:
+      - name: ratings
+        image: registry.istio.io/release/examples-bookinfo-ratings-v1:1.20.3
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 9080
+        readinessProbe:
+          tcpSocket:
+            port: 9080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reviews-v1
+  namespace: istio-bookinfo
+  labels:
+    practice-lab: istio-bookinfo
+    app: reviews
+    version: v1
+spec:
+  replicas: 1
+  selector:
+    matchLabels: &id001
+      app: reviews
+      version: v1
+      practice-lab: istio-bookinfo
+  template:
+    metadata:
+      labels: *id001
+      annotations:
+        sidecar.istio.io/proxyCPU: 25m
+        sidecar.istio.io/proxyMemory: 64Mi
+    spec:
+      serviceAccountName: bookinfo-reviews
+      containers:
+      - name: reviews
+        image: registry.istio.io/release/examples-bookinfo-reviews-v1:1.20.3
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 9080
+        readinessProbe:
+          tcpSocket:
+            port: 9080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: wlp-output
+          mountPath: /opt/ibm/wlp/output
+        env:
+        - name: LOG_DIR
+          value: /tmp/logs
+      volumes:
+      - name: tmp
+        emptyDir: {}
+      - name: wlp-output
+        emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reviews-v2
+  namespace: istio-bookinfo
+  labels:
+    practice-lab: istio-bookinfo
+    app: reviews
+    version: v2
+spec:
+  replicas: 1
+  selector:
+    matchLabels: &id001
+      app: reviews
+      version: v2
+      practice-lab: istio-bookinfo
+  template:
+    metadata:
+      labels: *id001
+      annotations:
+        sidecar.istio.io/proxyCPU: 25m
+        sidecar.istio.io/proxyMemory: 64Mi
+    spec:
+      serviceAccountName: bookinfo-reviews
+      containers:
+      - name: reviews
+        image: registry.istio.io/release/examples-bookinfo-reviews-v2:1.20.3
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 9080
+        readinessProbe:
+          tcpSocket:
+            port: 9080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: wlp-output
+          mountPath: /opt/ibm/wlp/output
+        env:
+        - name: LOG_DIR
+          value: /tmp/logs
+      volumes:
+      - name: tmp
+        emptyDir: {}
+      - name: wlp-output
+        emptyDir: {}

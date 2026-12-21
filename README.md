@@ -1,217 +1,250 @@
-# INC-023 — Checkout unavailable
+# Istio Bookinfo — GitOps multi-microservice practice lab
 
-Blind SRE training lab. Simulated data only. Do not inspect the manifest contents or application logs until directed by your mentor if you want to preserve the exercise.
+This is a healthy baseline application, not a pre-broken incident. It follows the numbered YAML layout from your existing Argo CD repository, using raw Kubernetes manifests rather than a Helm application chart. The official Bookinfo images provide the frontend and backend services.
 
-## Safety and prerequisites
+## Repository structure
 
-- This package uses a dedicated namespace, `inc-023`, and two small Python services, each with two replicas.
-- It works with a single-node Kind cluster. It does not require Ingress, privileged containers, a database, real credentials, or cluster-wide changes.
-- It requires reachable container registry access for `python:3.12-alpine` or that image already available on the Kind nodes.
-- Checkout uses simulated authorization; there are no actual financial transactions.
-- Use separate Git branch/worktree and a separate Argo CD Application to prevent existing applications from being pruned or overwritten. Never point the existing application at the lab branch.
-- Existing manifest files in the original checkout remain untouched.
-- This lab intentionally has a customer-visible issue immediately after deployment; green probes are not proof that the transaction works.
-
-## 1. Extract and preflight (PowerShell)
-
-Save the ZIP to Downloads. Open PowerShell and run:
-
-```powershell
-$Extract = 'C:\WS\LABS'
-Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\INC-023.zip" -DestinationPath $Extract
-$Lab = Join-Path $Extract 'INC-023'
-Get-ChildItem "$Lab\k8s"
-kubectl config current-context
-kubectl get nodes
-kubectl get applications.argoproj.io -A
-git -C C:\WS\Argo-CD status --short
-git -C C:\WS\Argo-CD remote -v
-git -C C:\WS\Argo-CD branch --show-current
+```text
+istio-bookinfo-gitops/
+├── k8s/
+│   ├── 01-namespace.yaml
+│   ├── 02-config.yaml              # productpage service account
+│   ├── 03-deployment.yaml          # productpage
+│   ├── 04-service.yaml             # productpage
+│   ├── 05-config.yaml              # backend service accounts
+│   ├── 06-deployment.yaml          # details, ratings, reviews v1/v2
+│   ├── 07-service.yaml             # details, ratings, reviews
+│   ├── 08-gateway.yaml
+│   ├── 09-destination-rule.yaml
+│   └── 10-virtual-service.yaml
+├── argocd/application.yaml
+├── istio-installation/
+│   ├── istiod-values.yaml
+│   └── gateway-values.yaml
+├── monitoring/grafana-dashboard.json
+├── scripts/
+│   ├── common.sh
+│   ├── install-istio.sh
+│   ├── install-gateway.sh
+│   ├── verify.sh
+│   ├── access.sh
+│   ├── generate-traffic.sh
+│   ├── generate-traffic.ps1
+│   └── cleanup-gateway.sh
+└── README.md
 ```
 
-Verify the context is your intended Kind cluster and the repository remote is your intended GitHub URL. Stop if the namespace `inc-023` or the proposed Argo CD application already exists unexpectedly. Run `kubectl get namespace inc-023` to check. A NotFound result is expected for a new lab.
+The config files hold service accounts; no unused ConfigMap or database is required.
 
-The original Git checkout should remain intact. If it has uncommitted changes, the worktree below starts from the committed HEAD, not those uncommitted changes. Do not commit or delete existing work automatically.
+## Request flow
 
-## 2. Prepare a separate Git branch (PowerShell)
-
-The worktree path and branch must not already exist.
-
-```powershell
-$Repo = 'C:\WS\Argo-CD'
-$Worktree = 'C:\WS\Argo-CD-inc-023'
-$Branch = 'lab/inc-023'
-git -C $Repo worktree add -b $Branch $Worktree HEAD
-if ($LASTEXITCODE -ne 0) { throw "Worktree creation failed" }
-$ManifestDir = Join-Path $Worktree 'k8s'
-if (Test-Path -LiteralPath $ManifestDir) {
-    Move-Item -LiteralPath $ManifestDir -Destination (Join-Path $Extract 'INC-023-original-k8s')
-}
-New-Item -ItemType Directory -Path $ManifestDir | Out-Null
-Copy-Item -Path "$Lab\k8s\*" -Destination $ManifestDir
-git -C $Worktree status --short
-git -C $Worktree add -- k8s
-git -C $Worktree diff --cached --stat
-git -C $Worktree commit -m "Add isolated INC-023 checkout lab"
-if ($LASTEXITCODE -ne 0) { throw "Commit failed" }
-git -C $Worktree push -u origin $Branch
-if ($LASTEXITCODE -ne 0) { throw "Push failed" }
+```text
+Browser -> localhost:8085 -> kubectl port-forward
+ -> Bookinfo ingress gateway (Envoy)
+ -> Gateway + VirtualService
+ -> productpage service :9080 -> productpage-v1 + Envoy
+     |-> details service -> details-v1 + Envoy
+     |-> reviews service -> DestinationRule subsets
+         |-> reviews-v1 + Envoy (no stars; default)
+         |-> reviews-v2 + Envoy (black stars)
+             |-> ratings service -> ratings-v1 + Envoy
 ```
 
-Review the filename summary before committing. In blind mode, avoid reading the full diff; in real production, full peer review is required before deployment. The original directory inside the worktree is moved outside the repository as a backup. If the backup path exists, stop and select a fresh backup name. The primary checkout remains unaffected.
+Four logical microservices, five application pods initially, with one Envoy proxy per pod. The ingress gateway runs separately. Istiod is the control plane. No new Kind cluster, Docker build, external database or AWS load balancer is required.
 
-## Git Bash alternative (instead of the PowerShell deployment commands)
+## 1. Precheck on Windows
+
+Extract the ZIP into C:\WS using Explorer, or PowerShell:
+
+```powershell
+Expand-Archive -Path "$HOME\Downloads\istio-bookinfo-gitops.zip" -DestinationPath C:\WS
+```
+
+Git Bash:
 
 ```bash
-mkdir -p /c/WS/LABS
-unzip "$HOME/Downloads/INC-023.zip" -d /c/WS/LABS
-cd /c/WS/Argo-CD
-git status --short
-git remote -v
-kubectl config current-context
+cd /c/WS/istio-bookinfo-gitops
+kubectl config use-context kind-dev-cluster
 kubectl get nodes
-kubectl get applications.argoproj.io -A
-git worktree add -b lab/inc-023 /c/WS/Argo-CD-inc-023 HEAD
-cd /c/WS/Argo-CD-inc-023
-# Stop if the backup path already exists.
-if [ -d k8s ]; then mv k8s /c/WS/LABS/INC-023-original-k8s; fi
+kubectl get pods -n argocd
+helm version
+kubectl version
+```
+
+Requirements: running Kind, kubectl, Helm, Git Bash, Git and access to the chart and image registries. For a different Kind context set `KUBE_CONTEXT` and switch to it first. Namespace `istio-bookinfo` is reserved for this lab. The five-pod setup reduces load on your small laptop, but memory availability depends on other workloads. The Istio 1.32 series supports Kubernetes 1.33–1.37; the bootstrap uses 1.32.2 if no Istio is installed. Bookinfo images use their own version 1.20.3.
+
+## 2. Prepare the mesh and ingress (once)
+
+```bash
+bash scripts/install-istio.sh
+```
+
+If a healthy default Istiod already exists, the script reuses it without upgrading or reinstalling. If no mesh exists, the above command stops without changes. Installing mesh CRDs/webhooks and a new control plane is a cluster-wide change; only if you approve it and your cluster version is supported, run:
+
+```bash
+bash scripts/install-istio.sh --install-mesh
+```
+
+Do not delete existing Istio resources if the script identifies a partial or non-default installation. Inspect it first.
+
+Install a dedicated namespace and ClusterIP ingress gateway:
+
+```bash
+bash scripts/install-gateway.sh
+kubectl get pods -n istio-system
+kubectl get pods,svc -n istio-bookinfo
+```
+
+This Helm gateway uses the existing Istiod's version. It is distinct from the application-managed Istio Gateway custom resource. Its workload selector label is `lab-gateway=gitops-bookinfo`. No AWS ALB or HAProxy changes. The namespace has automatic sidecar injection enabled before application pods are created.
+
+## 3. Commit and push — safely isolate from your current repo
+
+Your original checkout is C:\WS\Argo-CD; its existing application uses the `k8s` path. Do **not** replace that checkout's files or push to its active branch: existing Argo CD may auto-sync or prune other apps. Instead create a new clone and a dedicated branch with the same `k8s` source path. The original checkout and branch remain untouched.
+
+```bash
+cd /c/WS
+git clone https://github.com/devopspracticeonly/Argo-CD.git Argo-CD-istio-lab
+cd Argo-CD-istio-lab
+git switch -c istio-bookinfo-lab
+# These edits affect ONLY the fresh clone and new branch:
+git rm -r -- k8s
 mkdir -p k8s
-cp /c/WS/LABS/INC-023/k8s/* k8s/
-git add -- k8s
+cp -a /c/WS/istio-bookinfo-gitops/k8s/. k8s/
+git add k8s
+git status
 git diff --cached --stat
-git commit -m "Add isolated INC-023 checkout lab"
-git push -u origin lab/inc-023
+git commit -m "Add isolated Istio Bookinfo practice manifests"
+git push -u origin istio-bookinfo-lab
 ```
 
-Stop if any command fails. Do not run both deployment alternatives.
+If the branch already exists, stop and check what it contains; do not force-push. The new clone acts as a working copy for this lab and the original repository remains your backup. You need push access to your GitHub repository. If using a different repo, change `repoURL` in argocd/application.yaml.
 
-## 3. Argo CD
-
-In the existing Argo CD UI select **New App**:
-
-| Field | Value |
-|---|---|
-| Application Name | inc-023 |
-| Project | default (or approved project permitting this repo and namespace) |
-| Sync Policy | Manual |
-| Repository URL | https://github.com/devopspracticeonly/Argo-CD.git |
-| Revision | lab/inc-023 |
-| Path | k8s |
-| Cluster URL | https://kubernetes.default.svc |
-| Namespace | inc-023 |
-
-Use the Git URL already configured in Argo CD if it differs only by an accepted equivalent form. This app includes a namespace manifest; the project's cluster resource permissions must allow that namespace creation. Do not change project permissions or delete unrelated resources without approval.
-
-Create and sync. Leave pruning and force/replace disabled. Wait for Healthy and Synced.
-
-```powershell
-kubectl -n inc-023 rollout status deployment/checkout-api --timeout=180s
-kubectl -n inc-023 rollout status deployment/payment-api --timeout=180s
-kubectl -n inc-023 get pods,deploy,svc
-```
-
-If an image pull, admission, or Argo permission problem occurs, stop and share the output. Do not treat setup problems as the incident.
-
-## 4. Access and generate traffic
-
-Keep one terminal open:
-
-```powershell
-kubectl -n inc-023 port-forward svc/checkout-api 18023:8080
-```
-
-In a second:
-
-```powershell
-curl.exe -i http://127.0.0.1:18023/healthz
-curl.exe -i -X POST -H "Content-Type: application/json" --data "{}" http://127.0.0.1:18023/checkout
-```
-
-To generate ~1 request per second for two minutes (adjust duration if needed):
-
-```powershell
-& 'C:\WS\LABS\INC-023\scripts\generate-traffic.ps1' -Count 120 -DelayMs 1000
-```
-
-If local script execution policy blocks this, use Git Bash instead:
+## 4. Create a separate Argo CD application and sync
 
 ```bash
-bash /c/WS/LABS/INC-023/scripts/generate-traffic.sh http://127.0.0.1:18023/checkout 120 1
+cd /c/WS/istio-bookinfo-gitops
+kubectl create -f argocd/application.yaml
 ```
 
-Port forwarding through the Service selects one backing pod. It is a local access path; it does not exercise a real external ingress or all replicas. The application still makes its normal in-cluster dependency call.
+This creates app **istio-bookinfo**, source branch **istio-bookinfo-lab**, source path **k8s**, destination namespace **istio-bookinfo**. No automatic pruning or self-heal is enabled. A preexisting app with the same name causes creation to fail, rather than overwrite it. For Argo CD installed in another namespace, edit the Application metadata namespace. If a private repo is inaccessible to Argo CD, use your existing repository credentials.
 
-## 5. Monitoring setup
+Open Argo CD UI → select istio-bookinfo → Refresh → Sync, with Prune unchecked → Synchronize. Alternatively, if Argo CD CLI is installed and authenticated:
 
-There are no alerting rules installed by this package. Infrastructure monitoring and business metrics are separate. The dashboard has no fabricated series. It uses only application-instrumented metrics.
+```bash
+argocd app sync istio-bookinfo
+argocd app wait istio-bookinfo --health --timeout 600
+```
 
-First verify that metrics are exposed locally:
+Expect application workloads Healthy/Synced. Custom Istio resource health reporting depends on Argo CD version and customizations.
 
+Only if you deliberately want manual deployment **instead of Argo CD**, after completing step 2 and checking the namespace:
+
+```bash
+kubectl apply -f k8s/01-namespace.yaml
+kubectl apply -f k8s/
+```
+
+Do not mix manual apply with an active GitOps owner.
+
+## 5. Verify and access
+
+```bash
+cd /c/WS/istio-bookinfo-gitops
+bash scripts/verify.sh
+bash scripts/access.sh
+```
+
+Open http://localhost:8085/productpage. Leave terminal open. In another Git Bash window:
+
+```bash
+curl -i http://127.0.0.1:8085/productpage
+bash scripts/generate-traffic.sh 60
+```
+
+Or from PowerShell at the lab root:
 ```powershell
-curl.exe -s http://127.0.0.1:18023/metrics | Select-String sre_lab
-kubectl get svc -A | Select-String prometheus
-kubectl get crd servicemonitors.monitoring.coreos.com
+.\scripts\generate-traffic.ps1 -Count 60
 ```
 
-The two Services carry common Prometheus scrape annotations; those annotations only work if your existing Prometheus discovery configuration supports them.
+Use PORT=8087 before access/traffic scripts if 8085 is in use. For PowerShell use -Port 8087. The scripts report HTTP response codes; a productpage HTTP 200 alone does not verify downstream reviews, so also inspect the actual HTML/page.
 
-If you use Prometheus Operator and metrics are not collected, check:
+## 6. GitOps practice: traffic management
 
-```powershell
-kubectl get prometheus -A
-kubectl get servicemonitor -A --show-labels
-kubectl get prometheus -A -o yaml
+In **C:\WS\Argo-CD-istio-lab**, edit the reviews VirtualService in k8s/10-virtual-service.yaml. Only change the two weight fields for reviews.
+
+| Exercise | v1 weight | v2 weight | Outcome |
+| --- | ---: | ---: | --- |
+| Stable (default) | 100 | 0 | No review stars |
+| Canary | 90 | 10 | Most requests no stars |
+| 50/50 | 50 | 50 | Approximately half have black stars |
+| Blue/green traffic | 0 | 100 | Black review stars |
+| Rollback | 100 | 0 | Stable again |
+
+Weights must sum to 100. After each edit:
+
+```bash
+git add k8s/10-virtual-service.yaml
+git commit -m "Change reviews traffic weights"
+git push
 ```
 
-Inspect the Prometheus `serviceMonitorSelector` and `serviceMonitorNamespaceSelector`. The optional `monitoring/08-servicemonitor.yaml` targets only Services in inc-023. If the Prometheus selectors allow a monitor in inc-023, add only the required monitor labels (if any) and copy the edited monitor into the lab worktree's `k8s` directory, then commit/push and sync ONLY the inc-023 app. If namespaces are restricted or the ServiceMonitor CRD is missing, ask the mentor before proceeding; don't edit or restart existing Prometheus. Avoid double scraping if the annotations already work.
+Refresh and Sync the new Argo CD application. Generate requests and check the visible review version. Small samples will not match exact percentages. Do not edit the active cluster's VirtualService directly if GitOps manages it. Roll back by reverting your routing commit, pushing and syncing. This is safe baseline practice, not a blind failure scenario.
 
-In the Prometheus expression browser or Grafana Explore, select the Prometheus data source and execute:
+## 7. Monitoring: reuse your existing Prometheus/Grafana
+
+No Prometheus or Grafana installation or modification is performed. Istio exports proxy telemetry, but your existing Prometheus must actually scrape the proxies. Start traffic and inspect Prometheus Targets and query:
 
 ```promql
-sre_lab_process_healthy{lab="inc-023"}
+istio_requests_total{destination_service_namespace="istio-bookinfo"}
+istio_request_duration_milliseconds_bucket{destination_workload_namespace="istio-bookinfo"}
 ```
 
-Verify both checkout and payment components are visible. Normally, there are two distinct scraped pods per component; labels differ by scrape configuration. If no series is shown, fix scrape discovery before interpreting dashboard panels. Do not infer a fault from a blank panel.
+If these show data, Grafana → Dashboards → Import → select monitoring/grafana-dashboard.json → select your Prometheus data source. Panels include request rate, 5xx rate, status codes, p50/p95/p99 latency, review version traffic and response flags.
 
-Then verify the business counter and latency buckets:
-
-```promql
-sre_lab_http_requests_total{lab="inc-023"}
-sre_lab_http_request_duration_seconds_bucket{lab="inc-023"}
-sre_lab_dependency_requests_total{lab="inc-023"}
+If there is no data, check that the Envoy proxy is exposing metrics:
+```bash
+kubectl get pod -n istio-bookinfo -l app=productpage
+kubectl port-forward -n istio-bookinfo deploy/productpage-v1 15020:15020
+# second terminal
+curl -s http://127.0.0.1:15020/stats/prometheus | grep istio_requests_total | head
 ```
 
-Wait for at least two scrapes; generate continuous traffic for at least two minutes for the 2m rate windows. Open Grafana → Dashboards → New → Import → Upload JSON file, select `monitoring/grafana-dashboard.json`, choose the existing Prometheus data source, and select Import. Use the last 15 minutes and refresh every 15s.
+The mesh's default merged telemetry endpoint is 15020 /stats/prometheus. Confirm the actual scrape target, path, port and labels in your Prometheus configuration; Prometheus Operator may need a suitable PodMonitor. Do not alter your existing monitoring setup without approval. No thresholds claim to be production SLOs; compare stable baseline with changes. Source reporter metrics summarize proxy hops, not unique users, and destination latency is in milliseconds.
 
-The dashboard includes business success and 5xx percentage, status codes by component, request rate, latency percentiles, dependency outcomes, process health and CPU. Health counters exclude synthetic probes and metrics scrapes. A no-traffic division may be NaN; it is not a 0% error rate. Percentile results may also be absent on idle series. Thresholds (99% success, 1%/5% errors) are training targets, not production SLAs. Exact queries are viewable in each panel's Edit > Queries.
+## 8. Useful troubleshooting commands
 
-Optional Kubernetes metrics can be checked separately in Explore if your installed exporters provide them. This dashboard does not assume these exporters exist:
-
-```promql
-kube_pod_status_ready{namespace="inc-023",condition="true"}
-kube_deployment_status_replicas_available{namespace="inc-023"}
-kube_pod_container_status_restarts_total{namespace="inc-023"}
-container_cpu_usage_seconds_total{namespace="inc-023",container!=""}
-container_memory_working_set_bytes{namespace="inc-023",container!=""}
+```bash
+kubectl get pods -n istio-bookinfo
+kubectl get svc -n istio-bookinfo
+kubectl get endpointslices -n istio-bookinfo
+kubectl get gateway.networking.istio.io,vs,dr -n istio-bookinfo
+kubectl logs -n istio-bookinfo deploy/productpage-v1 -c istio-proxy --tail=100
 ```
 
-Verify actual scrape metric names and labels before building infra panels. No production Prometheus configuration changes or cluster-wide modifications are included.
-
-## 6. First investigation
-
-After successful Argo sync and the customer request test, share the actual output of:
-
-```powershell
-kubectl -n inc-023 get pods -o wide
-kubectl -n inc-023 get deployments
+If compatible istioctl is installed:
+```bash
+istioctl analyze -n istio-bookinfo
+istioctl proxy-status
 ```
 
-Stop here and wait for the mentor. Do not change resources or restart anything.
+If pods show only one app container, check namespace injection, mesh webhook and pod creation timing. If no ingress access, check the gateway pod labels and local tunnel. If reviews fail, inspect their selected subset and ready endpoints. Start with read-only commands.
 
-## Cleanup (only after your mentor closes the incident)
+## 9. Cleanup
 
-Stop the traffic generator and port-forward with Ctrl+C. Remove the dedicated Argo CD application using the UI, verifying its name and managed resources before confirming cascading deletion. Never delete the original application. If the lab namespace remains after removing that application, inspect its contents and remove it only if all resources belong to INC-023. The optional monitor is lab-scoped; ensure it is removed too. Keep the Git branch until you have saved your practice notes. No cluster-wide changes are required.
+Stop the local tunnel with Ctrl+C. In Argo CD, remove **only** the istio-bookinfo application with cascading deletion of its app-owned resources; inspect resources before confirming. The namespace is marked Delete=false and Prune=false because it also contains the separately installed ingress gateway. Once application resources are removed:
 
-## Validation scope
+```bash
+bash scripts/cleanup-gateway.sh --yes
+```
 
-The setup was statically checked for resource consistency, the Python application syntax was checked, and the HTTP application/metrics paths were tested using local Python processes. The actual Kind deployment, container image retrieval, Argo CD synchronization, live Prometheus scraping, Grafana import and PowerShell execution were not runtime-tested in your environment.
+No script deletes the Kind cluster, namespace, Istio CRDs, Istiod, other apps, Git branches, or monitoring stack. If manual deployment was chosen instead, delete only the specific app manifest files 02 through 10 (not 01) after checking resource names.
+
+## References and validation
+
+- Istio Helm installation: https://istio.io/latest/docs/setup/install/helm/
+- Supported releases: https://istio.io/latest/docs/releases/supported-releases/
+- Bookinfo: https://istio.io/latest/docs/examples/bookinfo/
+- Istio metrics: https://istio.io/latest/docs/reference/config/metrics/
+- Argo CD application specification: https://argo-cd.readthedocs.io/en/stable/user-guide/application-specification/
+
+The package contains original configuration around the public official Bookinfo container images. No container images, binaries, credentials or monitored incident data are bundled. Manifest syntax, selectors, service ports, account references, route weights and shell syntax are statically checked. No runtime Kind, Argo CD, Grafana or Helm installation has been tested in the creation environment.

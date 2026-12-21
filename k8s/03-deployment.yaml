@@ -1,92 +1,47 @@
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: checkout-api
-  namespace: inc-023
+  name: productpage-v1
+  namespace: istio-bookinfo
   labels:
-    app: checkout-api
-    sre-lab: inc-023
+    practice-lab: istio-bookinfo
+    app: productpage
+    version: v1
 spec:
-  replicas: 2
+  replicas: 1
   selector:
-    matchLabels:
-      app: checkout-api
-      sre-lab: inc-023
+    matchLabels: &id001
+      app: productpage
+      version: v1
+      practice-lab: istio-bookinfo
   template:
     metadata:
-      labels:
-        app: checkout-api
-        sre-lab: inc-023
+      labels: *id001
+      annotations:
+        sidecar.istio.io/proxyCPU: 25m
+        sidecar.istio.io/proxyMemory: 64Mi
     spec:
-      automountServiceAccountToken: false
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 10001
-        runAsGroup: 10001
-        seccompProfile:
-          type: RuntimeDefault
+      serviceAccountName: bookinfo-productpage
       containers:
-      - name: checkout-api
-        image: python:3.12-alpine
+      - name: productpage
+        image: registry.istio.io/release/examples-bookinfo-productpage-v1:1.20.3
         imagePullPolicy: IfNotPresent
-        command:
-        - python
-        - -B
-        - /app/app.py
-        env:
-        - name: COMPONENT
-          value: checkout
-        - name: PORT
-          value: '8080'
-        - name: PYTHONUNBUFFERED
-          value: '1'
-        - name: PYTHONDONTWRITEBYTECODE
-          value: '1'
-        - name: NO_PROXY
-          value: '*'
-        - name: PAYMENT_URL
-          value: http://payment-api.inc-023.svc.cluster.local:8081/authorize
         ports:
         - name: http
-          containerPort: 8080
+          containerPort: 9080
         readinessProbe:
-          httpGet:
-            path: /readyz
-            port: http
-          initialDelaySeconds: 2
+          tcpSocket:
+            port: 9080
+          initialDelaySeconds: 5
           periodSeconds: 5
-          timeoutSeconds: 2
-          failureThreshold: 3
-        livenessProbe:
-          httpGet:
-            path: /healthz
-            port: http
-          initialDelaySeconds: 2
-          periodSeconds: 5
-          timeoutSeconds: 2
-          failureThreshold: 3
         resources:
           requests:
             cpu: 25m
-            memory: 32Mi
-          limits:
-            cpu: 250m
-            memory: 128Mi
-        securityContext:
-          allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: true
-          capabilities:
-            drop:
-            - ALL
+            memory: 64Mi
         volumeMounts:
-        - name: app
-          mountPath: /app
-          readOnly: true
+        - name: tmp
+          mountPath: /tmp
       volumes:
-      - name: app
-        configMap:
-          name: checkout-api-config
-      hostAliases:
-      - ip: 127.0.0.2
-        hostnames:
-        - payment-api.inc-023.svc.cluster.local
+      - name: tmp
+        emptyDir: {}
