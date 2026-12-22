@@ -1,0 +1,48 @@
+_format_version: '3.0'
+_transform: true
+services:
+- name: users-api
+  url: http://users-service:8080
+  connect_timeout: 3000
+  read_timeout: 5000
+  write_timeout: 5000
+  retries: 0
+  routes:
+  - name: users-route
+    paths:
+    - /users
+    protocols:
+    - http
+    methods:
+    - GET
+    strip_path: false
+- name: orders-api
+  url: http://orders-service:8080
+  connect_timeout: 3000
+  read_timeout: 5000
+  write_timeout: 5000
+  retries: 0
+  routes:
+  - name: orders-route
+    paths:
+    - /orders
+    protocols:
+    - http
+    methods:
+    - GET
+    strip_path: false
+- name: payments-api
+  url: http://payments-service:8080
+  connect_timeout: 3000
+  read_timeout: 5000
+  write_timeout: 5000
+  retries: 0
+  routes:
+  - name: payments-route
+    paths:
+    - /payments
+    protocols:
+    - http
+    methods:
+    - GET
+    strip_path: false

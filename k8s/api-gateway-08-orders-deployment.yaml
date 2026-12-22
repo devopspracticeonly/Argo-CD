@@ -1,59 +1,44 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: gateway
-  namespace: inc-api-001
+  name: orders-service
+  namespace: api-gateway-demo
 spec:
   replicas: 1
   selector:
     matchLabels: &id001
-      app: gateway
-      lab: inc-api-001
+      app: orders-service
+      lab: api-gateway-demo
   template:
     metadata:
       labels: *id001
+      annotations:
+        lab.example/config-revision: '1'
     spec:
       automountServiceAccountToken: false
       containers:
-      - name: gateway
+      - name: orders
         image: python:3.12-slim
         imagePullPolicy: IfNotPresent
         command:
         - python
-        - /app/gateway.py
+        - /app/service.py
         env:
         - name: PYTHONUNBUFFERED
           value: '1'
-        - name: POD_NAMESPACE
-          valueFrom:
-            fieldRef:
-              fieldPath: metadata.namespace
+        - name: SERVICE_ROLE
+          value: orders
         ports:
         - name: http
           containerPort: 8080
-        resources:
-          requests:
-            cpu: 25m
-            memory: 32Mi
-          limits:
-            cpu: 250m
-            memory: 128Mi
         volumeMounts:
-        - name: code
+        - name: backend-code
           mountPath: /app
           readOnly: true
-        securityContext:
-          allowPrivilegeEscalation: false
-          runAsNonRoot: true
-          runAsUser: 10001
-          capabilities:
-            drop:
-            - ALL
         readinessProbe:
           httpGet:
             path: /health
             port: http
-          initialDelaySeconds: 2
           periodSeconds: 5
           timeoutSeconds: 2
           failureThreshold: 3
@@ -61,14 +46,24 @@ spec:
           httpGet:
             path: /health
             port: http
-          initialDelaySeconds: 2
-          periodSeconds: 5
+          periodSeconds: 10
           timeoutSeconds: 2
           failureThreshold: 3
+        resources:
+          requests:
+            cpu: 25m
+            memory: 32Mi
+          limits:
+            cpu: 150m
+            memory: 96Mi
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
       volumes:
-      - name: code
+      - name: backend-code
         configMap:
-          name: gateway-code
-      securityContext:
-        seccompProfile:
-          type: RuntimeDefault
+          name: backend-code

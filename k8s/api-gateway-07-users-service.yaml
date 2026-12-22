@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: users-service
+  namespace: api-gateway-demo
+spec:
+  type: ClusterIP
+  selector:
+    app: users-service
+    lab: api-gateway-demo
+  ports:
+  - name: http
+    port: 8080
+    targetPort: http
+    protocol: TCP

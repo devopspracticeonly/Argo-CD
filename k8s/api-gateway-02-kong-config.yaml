@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kong-config
+  namespace: api-gateway-demo
+data:
+  kong.yml: "_format_version: '3.0'\n_transform: true\nservices:\n- name: users-api\n\
+    \  url: http://users-service:8080\n  connect_timeout: 3000\n  read_timeout: 5000\n\
+    \  write_timeout: 5000\n  retries: 0\n  routes:\n  - name: users-route\n    paths:\n\
+    \    - /users\n    protocols:\n    - http\n    methods:\n    - GET\n    strip_path:\
+    \ false\n- name: orders-api\n  url: http://orders-service:8080\n  connect_timeout:\
+    \ 3000\n  read_timeout: 5000\n  write_timeout: 5000\n  retries: 0\n  routes:\n\
+    \  - name: orders-route\n    paths:\n    - /orders\n    protocols:\n    - http\n\
+    \    methods:\n    - GET\n    strip_path: false\n- name: payments-api\n  url:\
+    \ http://payments-service:8080\n  connect_timeout: 3000\n  read_timeout: 5000\n\
+    \  write_timeout: 5000\n  retries: 0\n  routes:\n  - name: payments-route\n  \
+    \  paths:\n    - /payments\n    protocols:\n    - http\n    methods:\n    - GET\n\
+    \    strip_path: false\n"

@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: kong
+  namespace: api-gateway-demo
+spec:
+  type: ClusterIP
+  selector:
+    app: kong
+    lab: api-gateway-demo
+  ports:
+  - name: http
+    port: 8000
+    targetPort: proxy
+    protocol: TCP

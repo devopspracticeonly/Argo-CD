@@ -1,195 +1,215 @@
-# INC-API-001 — API Gateway & Checkout
+# Basic Kong API Gateway — Healthy Kubernetes lab
 
-## Incident brief
-Simulated P1 customer support escalation: the gateway health check and catalog should be available, but checkout customers cannot complete an order. No relevant automated alert is assumed. Validate every observation in your own lab. Start with evidence; do not change configurations until a cause is confirmed.
+This is a healthy introductory API gateway deployment, with no incident or fault injection. It uses the existing Kind cluster and the existing Argo CD source directory `k8s`.
 
-This is a small original Python HTTP gateway lab (not AWS API Gateway, Kong or Istio). It forwards two routes, records request IDs and real Prometheus metrics, and returns upstream errors. Checkout is a stateless simulated transaction, not a payment system. No external dependency or database.
-
+## Architecture
 ```text
-curl → localhost:18080 (kubectl port-forward to gateway Service)
-     → gateway Pod :8080
-     → catalog Service :8080 → catalog Pod :8080
-     → checkout Service :8080 → checkout Pod :8080
+curl / web client
+    |
+localhost:18080 (kubectl port-forward, local only)
+    |
+Kong Service :8000 (ClusterIP)
+    |
+Kong Gateway Pod :8000
+    |-- GET /users    --> users-service:8080    --> users Pod
+    |-- GET /orders   --> orders-service:8080   --> orders Pod
+    |-- GET /payments --> payments-service:8080 --> payments Pod
 ```
 
-Port-forward selects a gateway pod behind the service and is not an external load balancer. Backend requests use normal Service networking. Each service has a local HTTP health probe. All resources are confined to namespace inc-api-001.
+All APIs use HTTP and return dummy JSON. The three backends are stateless and independent. There is no payment processing, database, authentication, rate limiting or HTTPS in this first lab. Kong is a real gateway, not a custom Python proxy. Only the backend API code uses Python. This installation uses DB-less declarative configuration, no Helm, PostgreSQL, Kong Ingress Controller, Gateway API CRDs or cloud load balancer. Nothing is exposed through NodePort or a public IP.
 
-## Requirements and safety
-- Existing Kind Kubernetes v1.26+ with **at least two schedulable Ready worker nodes**. No new cluster, Docker build, privileged pods, cluster-wide changes or reinstallation.
-- Existing Argo CD GitOps app tracking the GitHub Argo-CD repo, source path k8s, and a revision that matches your branch. AppProject must allow deployment to inc-api-001 and creation of its Namespace.
-- Check the image can be pulled in your cluster (`python:3.12-slim`); the application uses Python standard library only. Initial pull depends on Docker Hub access/cached image.
-- Existing Prometheus and Grafana are used; unknown exporters are not assumed.
-- Preserve your current manifests: add uniquely named direct children of k8s. Do not remove existing files, clear the folder, enable pruning or change application destination. If Argo has auto-prune, a deleted tracked manifest could delete its live resource. These instructions deliberately add only.
-- Review the whole Argo app diff and ensure no unrelated changes, before sync. If the app is out of sync or your git tree is dirty, stop; resolve those separately. If auto-sync is enabled, review before pushing.
-- AppProject destination restrictions, manifest include/exclude settings, separate applications managing the same objects, multi-source settings, or an Argo namespace mismatch can require an administrator. Do not bypass policy.
+| Component | Port | Purpose |
+|---|---:|---|
+| Kong proxy | 8000 | Incoming API requests |
+| Kong Admin API | 8001 | Local-only configuration inspection |
+| Kong Status API | 8100 | Kubernetes liveness/readiness |
+| All backend Services and Pods | 8080 | Business APIs |
+| Local forwarded proxy | 18080 | Access from laptop |
 
-## Windows PowerShell (deployment)
-Run this in Windows PowerShell and adjust only the ZIP location. Stop when any preflight fails.
+Kong maps each path to a Gateway Service, whose URL points to a Kubernetes Service DNS name. `strip_path: false` keeps the incoming path intact. The Kong configuration is in the ConfigMap `api-gateway-02-kong-config.yaml`; the human-readable source copy is `gateway/kong.yml`. The backend source copy is `application/service.py`; the corresponding ConfigMap contains the deployable source. Argo CD needs only the files in k8s. To modify either source, update the matching ConfigMap and increment the relevant Deployment pod-template annotation `lab.example/config-revision` in Git (config is loaded during startup).
 
-```powershell
-$Zip = "$env:USERPROFILE\Downloads\INC-API-001.zip"
-$Lab = "C:\WS\labs\INC-API-001"
-New-Item -ItemType Directory -Path "C:\WS\labs" -Force | Out-Null
-if (Test-Path $Lab) { throw "Lab folder already exists; choose a new extraction location." }
-Expand-Archive -LiteralPath $Zip -DestinationPath "C:\WS\labs"
-Get-ChildItem $Lab -Recurse -File
+## Requirements and safe GitOps
+- Existing Kind cluster, kubectl, Docker Desktop and Argo CD. At least one schedulable Ready node and available resource capacity.
+- Namespace `api-gateway-demo` must be allowed by the existing Argo CD AppProject and must not contain unrelated resources.
+- Image tags: `kong:3.9.5` and `python:3.12-slim`. Images must be pullable or already cached in the worker nodes. Kong itself uses one Nginx worker; this is sized for a laptop, not high availability.
+- Keep existing k8s manifests. Add only these eleven uniquely named manifests. Do NOT delete or replace the whole existing folder.
+- If automated pruning is enabled, deleting an existing manifest from Git can remove the corresponding live resource. This package adds new resources only. Review current application health and the whole Argo diff before syncing. If existing changes are pending, stop before proceeding. Ensure the app tracks the right branch and source directory and can manage the new namespace.
+- Review existing resources/namespace and filename collisions before pushing; stop if anything unexpected is present.
+- Read-only preflight: `kubectl config current-context`, `kubectl get nodes`, `kubectl get applications.argoproj.io -A`, `kubectl get namespace api-gateway-demo` (NotFound expected for a new lab).
 
-kubectl config current-context
-kubectl get nodes
-kubectl get applications.argoproj.io -A -o 'custom-columns=NS:.metadata.namespace,NAME:.metadata.name,REPO:.spec.source.repoURL,PATH:.spec.source.path,REV:.spec.source.targetRevision,SYNC:.status.sync.status,HEALTH:.status.health.status'
-# Replace YOUR_APP and namespace below with the actual values just listed.
-kubectl get application YOUR_APP -n argocd -o yaml
-# Check repoURL, path, targetRevision, project, destination, syncPolicy, directory filters.
-# Only proceed if context is kind-dev-cluster and at least two workers are Ready and schedulable.
+## Git Bash — deploy using your existing Argo CD repository
 
-Set-Location C:\WS\Argo-CD
-git remote -v
-git branch --show-current
-git status --short
-if (git status --porcelain) { throw "Working tree not clean; stop." }
-$branch = git branch --show-current
-if (-not $branch) { throw "Detached HEAD; stop." }
-# Check origin and ensure this branch is Argo's tracked targetRevision (HEAD means default branch).
-if ((kubectl config current-context) -ne 'kind-dev-cluster') { throw "Unexpected context." }
-$backup = "C:\WS\backups\argo-k8s-$(Get-Date -Format yyyyMMdd-HHmmss)"
-New-Item -ItemType Directory -Path $backup -Force | Out-Null
-Copy-Item -Path .\k8s\* -Destination $backup -Recurse
-$files = Get-ChildItem "$Lab\k8s\*.yaml" -File
-if ($files.Count -ne 9) { throw "Unexpected manifest count." }
-foreach ($f in $files) { if (Test-Path (Join-Path .\k8s $f.Name)) { throw "Manifest collision: $($f.Name)" } }
-$files | Copy-Item -Destination .\k8s
-git add -- 'k8s/inc-api-001-*.yaml'
-git diff --cached --stat
-git diff --cached --name-status
-git diff --cached
-# Verify ONLY nine new lab manifests are staged. Do not proceed if other changes appear.
-git commit -m "Add INC-API-001 gateway practice lab"
-git push origin $branch
-```
-
-## Git Bash (deployment)
-Use Git Bash instead of PowerShell if preferred. Do not run both deployment sequences. Stop if checks disagree with the intended context, branch, application or repository.
+Run these commands in order. Adjust ZIP path if needed. Choose one shell only.
 
 ```bash
-ZIP="$HOME/Downloads/INC-API-001.zip"
-LAB=/c/WS/labs/INC-API-001
+ZIP="$HOME/Downloads/basic-kong-api-gateway.zip"
+LAB=/c/WS/labs/basic-kong-api-gateway
 mkdir -p /c/WS/labs
-[ ! -e "$LAB" ] || { echo "Lab exists; choose a new location"; exit 1; }
-unzip "$ZIP" -d /c/WS/labs
+[ ! -e "$LAB" ] || { echo "Extraction directory already exists"; exit 1; }
+unzip "$ZIP" -d /c/WS/labs || exit 1
 find "$LAB" -type f | sort
 
 kubectl config current-context
 kubectl get nodes
-kubectl get applications.argoproj.io -A -o 'custom-columns=NS:.metadata.namespace,NAME:.metadata.name,REPO:.spec.source.repoURL,PATH:.spec.source.path,REV:.spec.source.targetRevision,SYNC:.status.sync.status,HEALTH:.status.health.status'
-kubectl get application YOUR_APP -n argocd -o yaml
-# Check repoURL, path, targetRevision, project, destination, syncPolicy, directory filters.
+kubectl get applications.argoproj.io -A
+# Substitute actual application name/namespace.
+kubectl -n argocd get application YOUR_APP -o yaml
+kubectl get namespace api-gateway-demo
+# Stop if the namespace already exists with unrelated resources.
+# Verify tracked Git URL, targetRevision, path k8s, project, destination,
+# directory include/exclude settings, syncPolicy, health and pending diffs.
 
 cd /c/WS/Argo-CD || exit 1
 git remote -v
 git branch --show-current
 git status --short
-[ -z "$(git status --porcelain)" ] || { echo "Working tree not clean"; exit 1; }
+[ -z "$(git status --porcelain)" ] || { echo "Dirty repository; stop"; exit 1; }
 BRANCH="$(git branch --show-current)"
-[ -n "$BRANCH" ] || { echo "Detached HEAD"; exit 1; }
-[ "$(kubectl config current-context)" = kind-dev-cluster ] || { echo "Wrong context"; exit 1; }
-# Verify origin, branch/revision and at least two schedulable Ready workers before proceeding.
+[ -n "$BRANCH" ] || { echo "Detached HEAD; stop"; exit 1; }
+[ "$(kubectl config current-context)" = "kind-dev-cluster" ] || { echo "Unexpected context; stop"; exit 1; }
+# Proceed only if this branch matches Argo CD's tracked revision.
 BACKUP="/c/WS/backups/argo-k8s-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$BACKUP"
-cp -a k8s/. "$BACKUP/"
+cp -a k8s/. "$BACKUP/" || exit 1
 shopt -s nullglob
 files=("$LAB"/k8s/*.yaml)
-[ "${#files[@]}" -eq 9 ] || { echo "Unexpected manifest count"; exit 1; }
+[ "${#files[@]}" -eq 11 ] || { echo "Unexpected manifest count"; exit 1; }
 for f in "${files[@]}"; do
-  [ ! -e "k8s/${f##*/}" ] || { echo "Manifest collision: $f"; exit 1; }
+  [ ! -e "k8s/${f##*/}" ] || { echo "Filename collision: $f"; exit 1; }
 done
-cp "${files[@]}" k8s/
-git add -- 'k8s/inc-api-001-*.yaml'
-git diff --cached --stat
+cp "${files[@]}" k8s/ || exit 1
+git add -- 'k8s/api-gateway-*.yaml'
 git diff --cached --name-status
+git diff --cached --stat
 git diff --cached
-# Verify only nine new manifests are staged.
-git commit -m "Add INC-API-001 gateway practice lab"
+```
+
+Review the changes. Only eleven new lab manifests should be staged.
+
+```bash
+git commit -m "Add healthy Kong API Gateway practice lab"
 git push origin "$BRANCH"
 ```
 
-## Synchronize and verify
-1. Open your existing Argo CD UI; select the app whose source path is k8s.
-2. Refresh. Inspect the diff. If new resources are the only expected changes, sync (unless auto-sync has already synced); leave Prune off.
-3. Confirm Healthy and Synced after deployment. If anything is Pending or unavailable, share the output and pause.
-4. Read-only commands (both shells):
-```bash
-kubectl get namespace inc-api-001
-kubectl -n inc-api-001 get deployment,service,pod
-kubectl -n inc-api-001 rollout status deployment/gateway --timeout=120s
-kubectl -n inc-api-001 rollout status deployment/catalog --timeout=120s
-kubectl -n inc-api-001 rollout status deployment/checkout --timeout=120s
+## Windows PowerShell — alternative deployment
+
+```powershell
+$Zip = "$env:USERPROFILE\Downloads\basic-kong-api-gateway.zip"
+$Lab = "C:\WS\labs\basic-kong-api-gateway"
+New-Item -ItemType Directory -Path "C:\WS\labs" -Force | Out-Null
+if (Test-Path $Lab) { throw "Extraction directory already exists" }
+Expand-Archive -LiteralPath $Zip -DestinationPath "C:\WS\labs"
+Get-ChildItem $Lab -Recurse -File
+
+kubectl config current-context
 kubectl get nodes
+kubectl get applications.argoproj.io -A
+kubectl -n argocd get application YOUR_APP -o yaml
+kubectl get namespace api-gateway-demo
+# Verify tracked Git URL, targetRevision, path k8s, project, destination,
+# directory include/exclude settings, syncPolicy, health and pending diffs.
+# Stop if the namespace already exists with unrelated resources.
+
+Set-Location C:\WS\Argo-CD
+git remote -v
+git branch --show-current
+git status --short
+if (git status --porcelain) { throw 'Dirty repository; stop' }
+$branch = git branch --show-current
+if (-not $branch) { throw 'Detached HEAD; stop' }
+if ((kubectl config current-context) -ne 'kind-dev-cluster') { throw 'Unexpected context' }
+# Proceed only if this branch matches Argo CD's tracked revision.
+$backup = "C:\WS\backups\argo-k8s-$(Get-Date -Format yyyyMMdd-HHmmss)"
+New-Item -ItemType Directory -Path $backup -Force | Out-Null
+Copy-Item -Path .\k8s\* -Destination $backup -Recurse -ErrorAction Stop
+$files = Get-ChildItem "$Lab\k8s\*.yaml" -File
+if ($files.Count -ne 11) { throw 'Unexpected manifest count' }
+foreach ($f in $files) {
+    if (Test-Path (Join-Path .\k8s $f.Name)) { throw "Filename collision: $($f.Name)" }
+}
+$files | Copy-Item -Destination .\k8s -ErrorAction Stop
+git add -- 'k8s/api-gateway-*.yaml'
+git diff --cached --name-status
+git diff --cached --stat
+git diff --cached
 ```
-5. Keep this running in a dedicated terminal:
-```bash
-kubectl -n inc-api-001 port-forward service/gateway 18080:8080
+
+Review the changes. Only eleven new lab manifests should be staged.
+
+```powershell
+git commit -m "Add healthy Kong API Gateway practice lab"
+git push origin $branch
 ```
-If the port is already in use, choose another unused port and update all URLs/scripts. Do not expose the port to your LAN.
 
-## Monitoring prerequisites (read-only)
-Inspect existing Prometheus targets in its UI (Status → Targets). These commands help determine installation type; a missing CRD is expected with standalone Prometheus.
+## Argo CD synchronization
+1. Open your existing Argo CD UI and select your app pointing to k8s.
+2. Refresh and examine the diff. Only new lab resources should appear.
+3. If manual sync is configured, sync without Prune. If auto-sync is enabled, verify it completed. Never enable pruning for this lab just to resolve an unrelated diff.
+4. Verify Healthy and Synced. Run from either shell:
 ```bash
-kubectl get svc -A
-kubectl get crd servicemonitors.monitoring.coreos.com
-kubectl get prometheus -A -o yaml
+kubectl -n api-gateway-demo get deployments,services,pods
+kubectl -n api-gateway-demo rollout status deployment/kong --timeout=300s
+kubectl -n api-gateway-demo rollout status deployment/users-service --timeout=180s
+kubectl -n api-gateway-demo rollout status deployment/orders-service --timeout=180s
+kubectl -n api-gateway-demo rollout status deployment/payments-service --timeout=180s
 ```
-Check from a second terminal:
+Expected result: four Deployments Available 1/1, four Services and four Running/Ready pods. If something fails, do not alter unrelated workloads; share the output.
+
+## Access APIs
+Keep a dedicated terminal running:
 ```bash
-curl http://127.0.0.1:18080/metrics
+kubectl -n api-gateway-demo port-forward --address 127.0.0.1 svc/kong 18080:8000
 ```
-Use curl.exe on PowerShell. The metrics path is part of the gateway, no other exporter needed for the included dashboard.
-
-In Prometheus, search for `lab_gateway_http_requests_total` and `lab_gateway_request_duration_seconds_count`. If present, inspect actual labels: namespace=inc-api-001. If missing, **do not treat empty panels as zeros**. Determine which one of these approaches applies:
-- Prometheus configured for annotated Kubernetes services: the Service already has prometheus.io annotations, but annotations only work if your scrape configuration uses them. Confirm one target with /metrics.
-- Prometheus Operator: review the Prometheus CR's serviceMonitorSelector and serviceMonitorNamespaceSelector. Only if the CRD is installed and the selectors allow inc-api-001, copy monitoring/servicemonitor.yaml into the GitOps k8s directory as inc-api-001-10-servicemonitor.yaml, add the exact selector labels required by your installation, review/commit/push/sync. If the installation requires a monitoring namespace, ask for help rather than changing the shared operator selectors. Keep only one scrape path to avoid double-counting.
-- Standalone Prometheus inside Kubernetes: monitoring/prometheus-scrape-example.yaml supplies a single static scrape job to merge into an existing centrally managed config if network reachability and approval permit. Do not replace the Prometheus config or restart Prometheus without approval. For a Prometheus process on the Windows host, use the existing port-forward address 127.0.0.1:18080 instead; localhost in a container means that container, so don't use it blindly. If unknown, share the monitoring install details.
-
-After selecting one method confirm the gateway target is UP. Explore application metric names and verify kube-state-metrics, kubelet/cAdvisor, CoreDNS and node exporter separately using monitoring/dashboard-guide.md. No Ingress or blackbox exporter is needed. No Prometheus alerting rule is installed; support reported the simulated incident.
-
-## Import Grafana
-Open Dashboards → New → Import, upload monitoring/grafana-dashboard.json, choose your Prometheus datasource using the datasource dropdown (DS_PROMETHEUS), then select route All and time range last 15 minutes. Allow at least two scrapes and generate traffic for 2–3 minutes. Select checkout or catalog independently. Detailed exact queries, sample targets and interpretation are in monitoring/dashboard-guide.md. Existing infrastructure dashboards are intentionally separate because their scrape metrics were not verified.
-
-## Traffic generation (new terminal)
-Git Bash:
+Use a second terminal. Git Bash:
 ```bash
-cd /c/WS/labs/INC-API-001
-bash scripts/generate-traffic.sh 180
+curl -i http://127.0.0.1:18080/users
+curl -i http://127.0.0.1:18080/orders
+curl -i http://127.0.0.1:18080/payments
 ```
 PowerShell:
 ```powershell
-Set-Location C:\WS\labs\INC-API-001
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\generate-traffic.ps1 -Count 180
+curl.exe -i http://127.0.0.1:18080/users
+curl.exe -i http://127.0.0.1:18080/orders
+curl.exe -i http://127.0.0.1:18080/payments
 ```
-ExecutionPolicy Bypass applies only to this child process; review script before running. Ctrl+C stops either script. It sends one catalog request and one simulated checkout request per iteration, with a one-second pause and bounded HTTP timeouts. The healthy catalog request is a useful comparison.
+All three must return HTTP 200 with service-specific JSON. Sample bodies:
+```json
+{"service":"users","data":[{"id":101,"name":"Demo User"}]}
+{"service":"orders","data":[{"id":"ORD-001","user_id":101,"status":"confirmed"}]}
+{"service":"payments","data":[{"id":"PAY-001","order_id":"ORD-001","amount":500,"currency":"INR","status":"simulated_paid"}]}
+```
+(Each line is a separate JSON response.) You can also open each URL directly in your browser. If 18080 is occupied, use a free port and update the base URL. Ctrl+C stops port forwarding.
 
-## First troubleshooting step: customer request verification
-Use HTTP status, response JSON and X-Request-ID; don't change Kubernetes resources.
-Git Bash:
+Optional test script from extraction folder:
 ```bash
-curl -i --max-time 8 http://127.0.0.1:18080/health
-curl -i --max-time 8 http://127.0.0.1:18080/api/v1/catalog
-curl -i --max-time 8 -X POST -H 'Content-Type: application/json' --data '{"sku":"BOOK-01","quantity":1}' http://127.0.0.1:18080/api/v1/checkout
-kubectl -n inc-api-001 get pods
+bash scripts/test-apis.sh
 ```
 PowerShell:
 ```powershell
-curl.exe -i --max-time 8 http://127.0.0.1:18080/health
-curl.exe -i --max-time 8 http://127.0.0.1:18080/api/v1/catalog
-$f = New-TemporaryFile
-[System.IO.File]::WriteAllText($f.FullName,'{"sku":"BOOK-01","quantity":1}')
-curl.exe -i --max-time 8 -X POST -H "Content-Type: application/json" --data "@$($f.FullName)" http://127.0.0.1:18080/api/v1/checkout
-Remove-Item -LiteralPath $f.FullName
-kubectl -n inc-api-001 get pods
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\test-apis.ps1
 ```
-Share actual output including status, body, request ID and pods. A healthy checkout would return HTTP 200 with status completed. If you see 5xx for checkout and 200 for catalog/health, scope is narrowed but cause is not established. If HTTP 000 (curl transport failure), check the port-forward terminal first. If checkout is healthy, share the outputs instead of assuming the incident reproduced.
+This execution policy setting applies to the child process only. Review scripts before running.
 
-## Validation of package
-Source and manifests were checked locally. Full Kubernetes/Argo CD deployment, PowerShell execution, image pull and Prometheus/Grafana rendering were not performed in the generation environment. Image pull and app sync must be checked in the user's cluster. No live cluster was changed.
+## Inspect Kong (optional, read-only)
+The Admin API is not exposed by a Kubernetes Service. To inspect it, run a separate localhost-only port-forward to the Kong deployment:
+```bash
+kubectl -n api-gateway-demo port-forward --address 127.0.0.1 deployment/kong 18001:8001
+```
+In another terminal:
+```bash
+curl http://127.0.0.1:18001/services
+curl http://127.0.0.1:18001/routes
+kubectl -n api-gateway-demo logs deployment/kong --tail=30
+```
+Use curl.exe in PowerShell. Close the Admin API port-forward when done; do not expose it externally. DB-less configuration changes belong in Git rather than Admin API writes.
 
-## Lab removal (only when requested)
-Do not prune your shared Argo CD application. After the exercise, remove only the nine incident manifests and optional dedicated ServiceMonitor from Git, review the staged diff, commit and push. With auto-prune off, those resources may remain until explicitly removed; if approved, deleting ONLY namespace inc-api-001 removes its lab workloads. Confirm namespace content and no unrelated resources before any deletion. Keep other namespaces and apps untouched.
+## Validation notes
+The package was statically checked for YAML, config consistency, service selectors, ports, namespace, scripts and route-to-service mappings. The three actual Python backend APIs were exercised via local HTTP. Kong's image tag and configuration approach were checked against official documentation, but Docker/Kind, Kong declarative schema parsing, PowerShell and Argo CD runtime were not available in the packaging environment. No cluster changes have been made. The next validation step is the actual deployment in your environment. Optional on your laptop: after deployment, verify Kong's loaded config using `kubectl -n api-gateway-demo exec deployment/kong -- kong config parse /etc/kong/declarative/kong.yml`.
+
+If removing the lab later, remove only these eleven files from Git and review the diff; do not prune unrelated applications. Keep cleanup separate from the first deployment.
+
+## References
+- Kong DB-less mode: https://developer.konghq.com/gateway/db-less-mode/
+- Kong readiness and liveness: https://developer.konghq.com/gateway/traffic-control/health-check-probes/
+- Kong routes: https://developer.konghq.com/gateway/entities/route/
+- Official Kong container image: https://hub.docker.com/_/kong/

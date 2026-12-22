@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kong
+  namespace: api-gateway-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels: &id001
+      app: kong
+      lab: api-gateway-demo
+  template:
+    metadata:
+      labels: *id001
+      annotations:
+        lab.example/config-revision: '1'
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: kong
+        image: kong:3.9.5
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: KONG_DATABASE
+          value: 'off'
+        - name: KONG_DECLARATIVE_CONFIG
+          value: /etc/kong/declarative/kong.yml
+        - name: KONG_PROXY_LISTEN
+          value: 0.0.0.0:8000
+        - name: KONG_ADMIN_LISTEN
+          value: 127.0.0.1:8001
+        - name: KONG_STATUS_LISTEN
+          value: 0.0.0.0:8100
+        - name: KONG_NGINX_WORKER_PROCESSES
+          value: '1'
+        - name: KONG_PROXY_ACCESS_LOG
+          value: /dev/stdout
+        - name: KONG_PROXY_ERROR_LOG
+          value: /dev/stderr
+        - name: KONG_ADMIN_ACCESS_LOG
+          value: /dev/stdout
+        - name: KONG_ADMIN_ERROR_LOG
+          value: /dev/stderr
+        ports:
+        - name: proxy
+          containerPort: 8000
+        - name: admin
+          containerPort: 8001
+        - name: status
+          containerPort: 8100
+        volumeMounts:
+        - name: kong-config
+          mountPath: /etc/kong/declarative
+          readOnly: true
+        startupProbe:
+          httpGet:
+            path: /status/ready
+            port: status
+          periodSeconds: 5
+          timeoutSeconds: 2
+          failureThreshold: 36
+        readinessProbe:
+          httpGet:
+            path: /status/ready
+            port: status
+          periodSeconds: 5
+          timeoutSeconds: 2
+          failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /status
+            port: status
+          periodSeconds: 10
+          timeoutSeconds: 2
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 768Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+      volumes:
+      - name: kong-config
+        configMap:
+          name: kong-config
