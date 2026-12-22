@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-code
+  namespace: inc-api-001
+data:
+  gateway.py: "import collections, http.client, json, os, socket, threading, time,\
+    \ uuid\nfrom http.server import BaseHTTPRequestHandler, ThreadingHTTPServer\n\n\
+    NS = os.getenv(\"POD_NAMESPACE\", \"inc-api-001\")\nROUTES = {\n    (\"GET\",\
+    \ \"/api/v1/catalog\"): (\"catalog\", os.getenv(\"CATALOG_HOST\", \"catalog\"\
+    ), \"/catalog\"),\n    (\"POST\", \"/api/v1/checkout\"): (\"checkout\", os.getenv(\"\
+    CHECKOUT_HOST\", \"checkout\"), \"/checkout\"),\n}\nBUCKETS = (0.01, 0.025, 0.05,\
+    \ 0.1, 0.25, 0.5, 1, 2, 3, 5, 10)\nlock = threading.Lock()\nrequests = collections.Counter()\n\
+    latency_count = collections.Counter()\nlatency_sum = collections.Counter()\nhist\
+    \ = collections.Counter()\nfailures = collections.Counter()\nfor route in (\"\
+    catalog\", \"checkout\"):\n    for code in (200, 400, 405, 500, 502, 504):\n \
+    \       requests[route, code] = 0\n    for reason in (\"timeout\", \"connection\"\
+    , \"http_error\"):\n        failures[route, reason] = 0\n    latency_count[route]\
+    \ = latency_sum[route] = 0\n    for b in BUCKETS: hist[route, b] = 0\n\ndef label(route,\
+    \ **kwargs):\n    return \",\".join(f'{k}=\"{v}\"' for k, v in dict(namespace=NS,\
+    \ route=route, **kwargs).items())\n\ndef metrics():\n    lines = [\"# TYPE lab_gateway_http_requests_total\
+    \ counter\"]\n    with lock:\n        for (route, code), n in sorted(requests.items()):\n\
+    \            lines.append(f'lab_gateway_http_requests_total{{{label(route,code=code)}}}\
+    \ {n}')\n        lines.append(\"# TYPE lab_gateway_dependency_failures_total counter\"\
+    )\n        for (route, reason), n in sorted(failures.items()):\n            lines.append(f'lab_gateway_dependency_failures_total{{{label(route,reason=reason)}}}\
+    \ {n}')\n        lines.append(\"# TYPE lab_gateway_request_duration_seconds histogram\"\
+    )\n        for route in (\"catalog\", \"checkout\"):\n            for b in BUCKETS:\n\
+    \                lines.append(f'lab_gateway_request_duration_seconds_bucket{{{label(route,le=b)}}}\
+    \ {hist[route,b]}')\n            lines.append(f'lab_gateway_request_duration_seconds_bucket{{{label(route,le=\"\
+    +Inf\")}}} {latency_count[route]}')\n            lines.append(f'lab_gateway_request_duration_seconds_count{{{label(route)}}}\
+    \ {latency_count[route]}')\n            lines.append(f'lab_gateway_request_duration_seconds_sum{{{label(route)}}}\
+    \ {latency_sum[route]}')\n    return (\"\\n\".join(lines) + \"\\n\").encode()\n\
+    \nclass Handler(BaseHTTPRequestHandler):\n    def reply(self, code, body, rid=None,\
+    \ ctype=\"application/json\"):\n        if not isinstance(body, bytes): body =\
+    \ json.dumps(body).encode()\n        self.send_response(code)\n        self.send_header(\"\
+    Content-Type\", ctype)\n        self.send_header(\"Content-Length\", str(len(body)))\n\
+    \        if rid: self.send_header(\"X-Request-ID\", rid)\n        self.end_headers()\n\
+    \        try: self.wfile.write(body)\n        except (BrokenPipeError, ConnectionResetError):\
+    \ pass\n\n    def do_GET(self): self.handle_request()\n    def do_POST(self):\
+    \ self.handle_request()\n\n    def handle_request(self):\n        path = self.path.split(\"\
+    ?\", 1)[0]\n        if self.command == \"GET\" and path == \"/health\":\n    \
+    \        return self.reply(200, {\"status\":\"ok\",\"component\":\"gateway\"})\n\
+    \        if self.command == \"GET\" and path == \"/metrics\":\n            return\
+    \ self.reply(200,metrics(),ctype=\"text/plain; version=0.0.4; charset=utf-8\"\
+    )\n        target = ROUTES.get((self.command,path))\n        if not target:\n\
+    \            return self.reply(405 if any(p == path for _,p in ROUTES) else 404,\
+    \ {\"error\":\"route_not_found_or_method_not_allowed\"})\n        route, host,\
+    \ upstream_path = target\n        rid = str(uuid.uuid4())\n        start = time.monotonic()\n\
+    \        code, reason = 500, None\n        conn = None\n        try:\n       \
+    \     length = int(self.headers.get(\"Content-Length\",\"0\"))\n            if\
+    \ not 0 <= length <= 65536: raise ValueError(\"invalid request length\")\n   \
+    \         body = self.rfile.read(length) if length else None\n            conn\
+    \ = http.client.HTTPConnection(host, int(os.getenv(\"UPSTREAM_PORT\",\"8080\"\
+    )), timeout=2)\n            conn.request(self.command,upstream_path,body=body,headers={\"\
+    X-Request-ID\":rid,\"Content-Type\":\"application/json\"})\n            resp =\
+    \ conn.getresponse()\n            code, result = resp.status, resp.read()\n  \
+    \          if code >= 500: reason = \"http_error\"\n        except ValueError:\n\
+    \            code,result = 400,b'{\"error\":\"invalid_request\"}'\n        except\
+    \ (TimeoutError, socket.timeout):\n            code,result,reason = 504,b'{\"\
+    error\":\"upstream_timeout\"}',\"timeout\"\n        except (OSError,http.client.HTTPException):\n\
+    \            code,result,reason = 502,b'{\"error\":\"upstream_unavailable\"}',\"\
+    connection\"\n        finally:\n            if conn: conn.close()\n        duration\
+    \ = time.monotonic()-start\n        with lock:\n            requests[route,code]\
+    \ += 1\n            latency_count[route] += 1\n            latency_sum[route]\
+    \ += duration\n            for b in BUCKETS:\n                if duration <= b:\
+    \ hist[route,b] += 1\n            if reason: failures[route,reason] += 1\n   \
+    \     print(json.dumps({\"request_id\":rid,\"route\":route,\"status\":code,\"\
+    duration_ms\":round(duration*1000),\"error\":reason}),flush=True)\n        self.reply(code,result,rid)\n\
+    \nif __name__ == \"__main__\":\n    ThreadingHTTPServer((\"0.0.0.0\",int(os.getenv(\"\
+    PORT\",\"8080\"))),Handler).serve_forever()\n"
