@@ -46,3 +46,20 @@ services:
     methods:
     - GET
     strip_path: false
+- name: frontend-ui
+  url: http://frontend-service:8080
+  connect_timeout: 3000
+  read_timeout: 5000
+  write_timeout: 5000
+  retries: 0
+  routes:
+  - name: frontend-home
+    paths:
+    - ~^/$
+    - ~^/index[.]html$
+    protocols:
+    - http
+    methods:
+    - GET
+    - HEAD
+    strip_path: false

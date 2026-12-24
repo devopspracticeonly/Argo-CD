@@ -13,7 +13,7 @@ spec:
     metadata:
       labels: *id001
       annotations:
-        lab.example/config-revision: '1'
+        lab.example/config-revision: '2'
     spec:
       automountServiceAccountToken: false
       containers:

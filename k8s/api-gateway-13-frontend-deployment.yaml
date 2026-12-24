@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend-service
+  namespace: api-gateway-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frontend-service
+      lab: api-gateway-demo
+  template:
+    metadata:
+      labels:
+        app: frontend-service
+        lab: api-gateway-demo
+      annotations:
+        lab.example/config-revision: b8b57d8a0f98
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: frontend
+        image: python:3.12-slim
+        imagePullPolicy: IfNotPresent
+        command:
+        - python
+        - -m
+        - http.server
+        - '8080'
+        - --bind
+        - 0.0.0.0
+        - --directory
+        - /app
+        ports:
+        - name: http
+          containerPort: 8080
+        volumeMounts:
+        - name: frontend-code
+          mountPath: /app
+          readOnly: true
+        readinessProbe:
+          httpGet: &id001
+            path: /index.html
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:
+          httpGet: *id001
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 10m
+            memory: 24Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: frontend-code
+        configMap:
+          name: frontend-code

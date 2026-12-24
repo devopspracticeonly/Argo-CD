@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>Gateway Lab | Kong API Playground</title>
+<style>
+:root{--ink:#14253b;--muted:#57687c;--line:#dfe6ed;--bg:#f3f6fa;--blue:#174dba;--green:#08765b;--red:#b42335;--nav:#111f35}*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink)}button,input,select{font:inherit}button{cursor:pointer;border:0}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #78a6fc;outline-offset:3px}header{background:var(--nav);color:#fff;border-bottom:1px solid #263850}.top{max-width:1240px;margin:auto;min-height:72px;padding:14px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px}.brand{display:flex;align-items:center;gap:12px;font-weight:750;letter-spacing:-.3px;font-size:19px}.logo{width:36px;height:36px;display:grid;place-items:center;background:#315ed5;border-radius:10px;font-weight:900;color:white}.top .env{font-size:12px;color:#c6d4e9;display:flex;gap:8px;align-items:center}.dot{width:8px;height:8px;border-radius:50%;background:#8ea7c8}.dot.ok{background:#35d49e}.dot.bad{background:#ff8292}main{max-width:1240px;margin:auto;padding:36px 28px 48px}.intro{display:flex;justify-content:space-between;gap:18px;align-items:center;margin-bottom:24px}h1{font-size:34px;letter-spacing:-1.1px;line-height:1.2;margin:0 0 8px}h2{font-size:19px;margin:0;letter-spacing:-.35px}h3{font-size:16px;margin:0}.muted{color:var(--muted)}.intro p{margin:0}.primary,.secondary{padding:10px 15px;font-weight:650;border-radius:8px;white-space:nowrap}.primary{background:var(--blue);color:white}.primary:hover{background:#123e98}.secondary{background:white;border:1px solid #cbd6e2;color:var(--ink)}.secondary:hover{background:#eff4fb}button:disabled{opacity:.6;cursor:wait}.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:22px}.card,.panel{background:white;border:1px solid var(--line);border-radius:13px;box-shadow:0 2px 6px #162c4807}.card{padding:19px;min-width:0}.card-head{display:flex;align-items:center;gap:11px}.glyph{height:42px;width:42px;border-radius:10px;display:grid;place-items:center;font-size:19px;font-weight:800;background:#e8efff;color:#2654bc;flex:none}.orders .glyph{background:#f0eafa;color:#7044a5}.payments .glyph{background:#e3f5ef;color:#08765b}.pill{font-size:11px;font-weight:700;letter-spacing:.2px;border-radius:20px;padding:4px 8px;background:#eaf0f7;color:#50647d;white-space:nowrap}.pill.ok{background:#e1f5eb;color:var(--green)}.pill.bad{background:#fce8ec;color:var(--red)}.card-head .pill{margin-left:auto}.path{font-size:12px;font-family:ui-monospace,Consolas,monospace;color:var(--muted);margin-top:3px}.metric{font-size:29px;font-weight:780;letter-spacing:-.8px;margin-top:20px;overflow-wrap:anywhere}.details{margin:10px 0 0;min-height:65px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}.details div+div{margin-top:4px}.details strong{color:var(--ink);font-weight:650}.card-foot{display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding-top:13px;border-top:1px solid var(--line);gap:8px}.link{color:var(--blue);font-weight:650;background:none;padding:3px 0}.small{font-size:12px}.workspace{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:18px;align-items:start}.panel{padding:21px;min-width:0}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.request{display:flex;gap:8px;margin:15px 0 8px}.method{display:grid;place-items:center;color:var(--green);font-weight:800;font-size:13px;background:#e5f5ee;border:1px solid #c9e8db;border-radius:8px;min-width:58px}.request input{min-width:0;flex:1;padding:10px 12px;border:1px solid #bac9d9;border-radius:8px;color:var(--ink);font-family:Consolas,monospace}.routes{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 18px}.chip{border:1px solid var(--line);padding:5px 9px;border-radius:6px;background:#f5f7fb;color:#38506e;font:12px Consolas,monospace}.chip:hover{border-color:var(--blue);color:var(--blue)}.response-top{display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:16px;margin-bottom:10px}.response-info{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.response{margin:0;background:#142139;color:#d6e8ff;border-radius:9px;padding:17px;font:13px/1.65 Consolas,monospace;min-height:184px;max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}.meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.meta>div{background:#f4f7fb;border-radius:7px;padding:9px 11px;min-width:0}.meta b{display:block;font-size:13px;overflow-wrap:anywhere}.notice{color:var(--red);font-size:13px;margin:8px 0;min-height:1em}.flow{display:flex;align-items:stretch;flex-direction:column;gap:7px}.flow-node{border:1px solid #d8e3ef;border-radius:8px;padding:10px 12px;background:#f8fafc}.flow-node.gateway{background:#eaf1ff;border-color:#bbcef6}.flow-node strong{display:block}.flow-node span{font-size:12px;color:var(--muted)}.arrow{text-align:center;color:#8b9bb0;line-height:1}.flow-targets{display:grid;gap:6px}.flow-targets div{border:1px solid var(--line);border-radius:7px;padding:7px 10px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:12px}.history{margin-top:18px}.history-list{display:grid;gap:0}.history-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--line);gap:8px;font-size:12px}.history-row code{overflow-wrap:anywhere;min-width:0}.history-row span:last-child{white-space:nowrap}.empty{color:var(--muted);font-size:13px}.footer{margin-top:24px;color:var(--muted);font-size:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}@media(max-width:850px){.workspace{grid-template-columns:1fr}.cards{gap:10px}.card{padding:14px}.card-head{flex-wrap:wrap}.card-head .pill{margin-left:0}.intro{align-items:flex-start}}@media(max-width:590px){.top{padding:12px 16px}.top .env{font-size:11px}.brand{font-size:16px}.logo{width:30px;height:30px}.intro{flex-direction:column}main{padding:24px 16px}h1{font-size:28px}.cards{grid-template-columns:1fr}.card-head .pill{margin-left:auto}.details{min-height:0}.panel{padding:15px}.request{flex-wrap:wrap}.request .primary{width:100%}.response{min-height:140px}}
+</style>
+</head>
+<body>
+<header><div class="top"><div class="brand"><div class="logo" aria-hidden="true">G</div> Gateway Lab</div><div class="env"><span id="gateway-dot" class="dot"></span><span id="gateway-state">Checking APIs…</span></div></div></header>
+<main>
+<section class="intro"><div><h1>API Gateway dashboard</h1><p class="muted">Explore live responses from your Kong microservices.</p></div><button class="secondary" id="refresh">↻ Refresh all APIs</button></section>
+<section id="cards" class="cards" aria-label="Microservice API results"></section>
+<div class="workspace">
+<section class="panel"><div class="section-head"><h2>Request explorer</h2><span class="pill">READ ONLY</span></div><p class="muted small">Send a GET request through Kong and inspect its response.</p>
+<form id="request-form"><div class="request"><span class="method">GET</span><input id="route" aria-label="API path" value="/users" required autocomplete="off" spellcheck="false"><button class="primary" id="send" type="submit">Send request</button></div></form>
+<div class="routes"><button class="chip" data-path="/users">/users</button><button class="chip" data-path="/orders">/orders</button><button class="chip" data-path="/payments">/payments</button><button class="chip" data-path="/unknown">/unknown (404 test)</button></div>
+<div class="response-top"><div class="response-info"><h3>Response</h3><span id="status" class="pill">Awaiting request</span><span id="duration" class="small muted"></span></div><button id="copy" class="link small" disabled>Copy body</button></div>
+<pre id="response" class="response" tabindex="0" aria-live="polite">Choose an endpoint and send a request.</pre>
+<div class="meta"><div><span class="small muted">Kong proxy latency</span><b id="proxy">—</b></div><div><span class="small muted">Upstream latency</span><b id="upstream">—</b></div><div><span class="small muted">Request ID</span><b id="request-id">—</b></div><div><span class="small muted">Via</span><b id="via">—</b></div></div>
+<div class="notice" id="notice" role="status"></div>
+</section>
+<aside>
+<section class="panel"><div class="section-head"><h2>Request flow</h2></div><div class="flow"><div class="flow-node"><strong>Browser</strong><span id="origin"></span></div><div class="arrow">↓</div><div class="flow-node gateway"><strong>Kong Gateway</strong><span>ClusterIP service · port 8000</span></div><div class="arrow">↓</div><div class="flow-targets"><div><strong>Users</strong><code>users-service:8080</code></div><div><strong>Orders</strong><code>orders-service:8080</code></div><div><strong>Payments</strong><code>payments-service:8080</code></div></div></div></section>
+<section class="panel history"><div class="section-head"><h2>Recent requests</h2><button class="link small" id="clear-history">Clear</button></div><div id="history" class="history-list"><p class="empty">Requests from the explorer appear here.</p></div></section>
+</aside>
+</div>
+<div class="footer"><span>Namespace: api-gateway-demo · Kong DB-less practice</span><span>Demo records only · no real payments or personal data</span></div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const services = [
+  {key:"users",title:"Users",icon:"U",metric:"Users returned",fields:[["Name","name"],["User ID","id"]]},
+  {key:"orders",title:"Orders",icon:"O",metric:"Orders returned",fields:[["Order ID","id"],["Status","status"]]},
+  {key:"payments",title:"Payments",icon:"P",metric:"Payments returned",fields:[["Payment ID","id"],["Status","status"]]}
+];
+const recent=[];
+let lastBody="";
+function el(tag, className, value){const n=document.createElement(tag);if(className)n.className=className;if(value!==undefined)n.textContent=value;return n;}
+for(const s of services){
+  const card=el("article","card "+s.key);card.id="card-"+s.key;
+  const head=el("div","card-head"), name=el("div");
+  name.append(el("h3","",s.title),el("div","path","GET /"+s.key));
+  const badge=el("span","pill","Checking");badge.id=s.key+"-badge";
+  head.append(el("div","glyph",s.icon),name,badge);
+  const metric=el("div","metric","—");metric.id=s.key+"-metric";
+  const label=el("div","small muted",s.metric);
+  const details=el("div","details","Waiting for API response…");details.id=s.key+"-details";
+  const foot=el("div","card-foot"), latency=el("span","small muted","—");latency.id=s.key+"-latency";
+  const inspect=el("button","link small","Inspect API →");inspect.addEventListener("click",()=>{$("route").value="/"+s.key;sendRequest();});
+  foot.append(latency,inspect);card.append(head,metric,label,details,foot);$("cards").append(card);
+}
+$("origin").textContent=location.origin;
+async function request(path){
+  const start=performance.now(), controller=new AbortController(), timer=setTimeout(()=>controller.abort(),15000);
+  try{
+    const response=await fetch(path,{method:"GET",headers:{Accept:"application/json"},signal:controller.signal,cache:"no-store"});
+    const raw=await response.text();let data=null;
+    try{data=JSON.parse(raw)}catch{}
+    return {path,ok:response.ok,status:response.status,statusText:response.statusText,body:data===null?raw:JSON.stringify(data,null,2),data,ms:Math.round(performance.now()-start),headers:response.headers};
+  }catch(e){
+    return {path,ok:false,status:0,statusText:e.name==="AbortError"?"Timeout":"Network error",body:e.name==="AbortError"?"Request exceeded the 15 second browser timeout.":"Unable to reach the gateway.",data:null,ms:Math.round(performance.now()-start),headers:new Headers()};
+  }finally{clearTimeout(timer)}
+}
+function badge(node,ok,label){node.className="pill "+(ok?"ok":"bad");node.textContent=label;}
+function refreshCard(s,r){
+  const records=r.data && r.data.service===s.key && Array.isArray(r.data.data)?r.data.data:null;
+  const valid=r.ok && records!==null;
+  badge($(s.key+"-badge"),valid,r.status?(valid?"HTTP "+r.status:r.ok?"Invalid data":"HTTP "+r.status):r.statusText);
+  $(s.key+"-metric").textContent=valid?records.length:"—";
+  const d=$(s.key+"-details");d.replaceChildren();
+  if(!valid)d.textContent=r.ok?"Unexpected response format. Inspect API for details.":r.status?"API returned an error. Inspect the response.":r.body;
+  else if(!records.length)d.textContent="No records returned.";
+  else{
+    for(const [label,key] of s.fields){const row=el("div");row.append(document.createTextNode(label+": "),el("strong","",String(records[0][key]??"—")));d.append(row);}
+    if(s.key==="payments"){const row=el("div");row.append(document.createTextNode("Amount: "),el("strong","",String(records[0].currency??"")+" "+String(records[0].amount??"—")));d.append(row);}
+    if(records.length>1)d.append(el("div","small muted","Showing first record. Inspect API for full response."));
+  }
+  $(s.key+"-latency").textContent=r.ms+" ms · browser";
+  return valid;
+}
+async function refresh(){
+  $("refresh").disabled=true;$("refresh").textContent="Refreshing…";
+  $("gateway-dot").className="dot";$("gateway-state").textContent="Checking APIs…";
+  try{
+    // Sequential calls avoid extra load on a small local Kind cluster.
+    let healthy=0;
+    for(const s of services){if(refreshCard(s,await request("/"+s.key)))healthy++;}
+    $("gateway-dot").className="dot "+(healthy===3?"ok":"bad");
+    $("gateway-state").textContent=healthy+"/3 APIs responding";
+  }finally{$("refresh").disabled=false;$("refresh").textContent="↻ Refresh all APIs";}
+}
+function renderHistory(){
+  const list=$("history");list.replaceChildren();
+  if(!recent.length){list.append(el("p","empty","Requests from the explorer appear here."));return}
+  for(const r of recent){const row=el("div","history-row"), b=el("span","pill "+(r.ok?"ok":"bad"),r.status||r.statusText);
+    row.append(el("code","","GET "+r.path),b,el("span","muted",r.ms+" ms"));list.append(row);}
+}
+async function sendRequest(){
+  if($("send").disabled)return;
+  const path=$("route").value.trim();$("notice").textContent="";
+  // Restrict explorer to same-origin absolute paths. No external hosts.
+  if(!/^\/(?!\/)[^\\\s#]*$/.test(path)){ $("notice").textContent="Enter a same-origin path, e.g. /orders.";return; }
+  $("send").disabled=true;$("send").textContent="Sending…";$("copy").disabled=true;
+  $("status").className="pill";$("status").textContent="Loading";$("response").textContent="Waiting for response…";$("duration").textContent="";
+  for(const id of ["proxy","upstream","request-id","via"])$(id).textContent="—";
+  try{
+    const r=await request(path);badge($("status"),r.ok,r.status?r.status+" "+(r.statusText||""):r.statusText);
+    $("duration").textContent=r.ms+" ms · browser";lastBody=r.body;$("response").textContent=r.body||"(empty response)";$("copy").disabled=false;
+    for(const [id,h] of [["proxy","X-Kong-Proxy-Latency"],["upstream","X-Kong-Upstream-Latency"],["request-id","X-Kong-Request-Id"],["via","Via"]]){
+      const value=r.headers.get(h);$(id).textContent=value===null?"—":value+((id==="proxy"||id==="upstream")?" ms":"");
+    }
+    recent.unshift(r);if(recent.length>6)recent.pop();renderHistory();
+    if(!r.ok)$("notice").textContent=r.status?"The gateway or backend returned an error. Review the response.":r.body;
+  }finally{$("send").disabled=false;$("send").textContent="Send request";}
+}
+$("request-form").addEventListener("submit",e=>{e.preventDefault();sendRequest()});
+document.querySelectorAll("[data-path]").forEach(b=>b.addEventListener("click",()=>{$("route").value=b.dataset.path;sendRequest()}));
+$("refresh").addEventListener("click",refresh);
+$("clear-history").addEventListener("click",()=>{recent.length=0;renderHistory()});
+$("copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(lastBody);$("notice").textContent="Response copied."}catch{$("notice").textContent="Clipboard unavailable. Select and copy the response manually."}});
+refresh();
+</script>
+</body>
+</html>

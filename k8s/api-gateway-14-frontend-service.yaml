@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-service
+  namespace: api-gateway-demo
+spec:
+  type: ClusterIP
+  selector:
+    app: frontend-service
+    lab: api-gateway-demo
+  ports:
+  - name: http
+    port: 8080
+    targetPort: http
+    protocol: TCP

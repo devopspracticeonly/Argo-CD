@@ -1,149 +1,69 @@
-# Basic Kong API Gateway — Healthy Kubernetes lab
+# Basic Kong API Gateway — with frontend
 
-This is a healthy introductory API gateway deployment, with no incident or fault injection. It uses the existing Kind cluster and the existing Argo CD source directory `k8s`.
+A lightweight, read-only microservice dashboard and request explorer for the existing Kind + Argo CD lab.
 
 ## Architecture
+
 ```text
-curl / web client
+Browser: http://localhost:18080
     |
-localhost:18080 (kubectl port-forward, local only)
+kubectl port-forward -> Kong Service :8000
     |
-Kong Service :8000 (ClusterIP)
-    |
-Kong Gateway Pod :8000
-    |-- GET /users    --> users-service:8080    --> users Pod
-    |-- GET /orders   --> orders-service:8080   --> orders Pod
-    |-- GET /payments --> payments-service:8080 --> payments Pod
+Kong Gateway (DB-less)
+    |-- GET /         --> frontend-service:8080 (static HTML)
+    |-- GET /users    --> users-service:8080
+    |-- GET /orders   --> orders-service:8080
+    |-- GET /payments --> payments-service:8080
 ```
 
-All APIs use HTTP and return dummy JSON. The three backends are stateless and independent. There is no payment processing, database, authentication, rate limiting or HTTPS in this first lab. Kong is a real gateway, not a custom Python proxy. Only the backend API code uses Python. This installation uses DB-less declarative configuration, no Helm, PostgreSQL, Kong Ingress Controller, Gateway API CRDs or cloud load balancer. Nothing is exposed through NodePort or a public IP.
+The three APIs are unchanged. Kong's new frontend route matches only / and /index.html, so unknown paths still test the gateway's unmatched-route behavior. The browser fetches all APIs using the same origin. No CORS, NodePort, extra port-forward, npm, database, or separate custom image is required. The frontend uses one Python slim pod with 10m CPU / 24Mi memory requests and 100m CPU / 64Mi limits.
 
-| Component | Port | Purpose |
-|---|---:|---|
-| Kong proxy | 8000 | Incoming API requests |
-| Kong Admin API | 8001 | Local-only configuration inspection |
-| Kong Status API | 8100 | Kubernetes liveness/readiness |
-| All backend Services and Pods | 8080 | Business APIs |
-| Local forwarded proxy | 18080 | Access from laptop |
+## Upgrade your existing Argo CD deployment (Windows PowerShell)
 
-Kong maps each path to a Gateway Service, whose URL points to a Kubernetes Service DNS name. `strip_path: false` keeps the incoming path intact. The Kong configuration is in the ConfigMap `api-gateway-02-kong-config.yaml`; the human-readable source copy is `gateway/kong.yml`. The backend source copy is `application/service.py`; the corresponding ConfigMap contains the deployable source. Argo CD needs only the files in k8s. To modify either source, update the matching ConfigMap and increment the relevant Deployment pod-template annotation `lab.example/config-revision` in Git (config is loaded during startup).
-
-## Requirements and safe GitOps
-- Existing Kind cluster, kubectl, Docker Desktop and Argo CD. At least one schedulable Ready node and available resource capacity.
-- Namespace `api-gateway-demo` must be allowed by the existing Argo CD AppProject and must not contain unrelated resources.
-- Image tags: `kong:3.9.5` and `python:3.12-slim`. Images must be pullable or already cached in the worker nodes. Kong itself uses one Nginx worker; this is sized for a laptop, not high availability.
-- Keep existing k8s manifests. Add only these eleven uniquely named manifests. Do NOT delete or replace the whole existing folder.
-- If automated pruning is enabled, deleting an existing manifest from Git can remove the corresponding live resource. This package adds new resources only. Review current application health and the whole Argo diff before syncing. If existing changes are pending, stop before proceeding. Ensure the app tracks the right branch and source directory and can manage the new namespace.
-- Review existing resources/namespace and filename collisions before pushing; stop if anything unexpected is present.
-- Read-only preflight: `kubectl config current-context`, `kubectl get nodes`, `kubectl get applications.argoproj.io -A`, `kubectl get namespace api-gateway-demo` (NotFound expected for a new lab).
-
-## Git Bash — deploy using your existing Argo CD repository
-
-Run these commands in order. Adjust ZIP path if needed. Choose one shell only.
-
-```bash
-ZIP="$HOME/Downloads/basic-kong-api-gateway.zip"
-LAB=/c/WS/labs/basic-kong-api-gateway
-mkdir -p /c/WS/labs
-[ ! -e "$LAB" ] || { echo "Extraction directory already exists"; exit 1; }
-unzip "$ZIP" -d /c/WS/labs || exit 1
-find "$LAB" -type f | sort
-
-kubectl config current-context
-kubectl get nodes
-kubectl get applications.argoproj.io -A
-# Substitute actual application name/namespace.
-kubectl -n argocd get application YOUR_APP -o yaml
-kubectl get namespace api-gateway-demo
-# Stop if the namespace already exists with unrelated resources.
-# Verify tracked Git URL, targetRevision, path k8s, project, destination,
-# directory include/exclude settings, syncPolicy, health and pending diffs.
-
-cd /c/WS/Argo-CD || exit 1
-git remote -v
-git branch --show-current
-git status --short
-[ -z "$(git status --porcelain)" ] || { echo "Dirty repository; stop"; exit 1; }
-BRANCH="$(git branch --show-current)"
-[ -n "$BRANCH" ] || { echo "Detached HEAD; stop"; exit 1; }
-[ "$(kubectl config current-context)" = "kind-dev-cluster" ] || { echo "Unexpected context; stop"; exit 1; }
-# Proceed only if this branch matches Argo CD's tracked revision.
-BACKUP="/c/WS/backups/argo-k8s-$(date +%Y%m%d-%H%M%S)"
-mkdir -p "$BACKUP"
-cp -a k8s/. "$BACKUP/" || exit 1
-shopt -s nullglob
-files=("$LAB"/k8s/*.yaml)
-[ "${#files[@]}" -eq 11 ] || { echo "Unexpected manifest count"; exit 1; }
-for f in "${files[@]}"; do
-  [ ! -e "k8s/${f##*/}" ] || { echo "Filename collision: $f"; exit 1; }
-done
-cp "${files[@]}" k8s/ || exit 1
-git add -- 'k8s/api-gateway-*.yaml'
-git diff --cached --name-status
-git diff --cached --stat
-git diff --cached
-```
-
-Review the changes. Only eleven new lab manifests should be staged.
-
-```bash
-git commit -m "Add healthy Kong API Gateway practice lab"
-git push origin "$BRANCH"
-```
-
-## Windows PowerShell — alternative deployment
+1. Download and extract this ZIP to C:\WS\labs (choose a new extraction directory if the old lab folder already exists).
+2. Ensure the target Git repo is C:\WS\Argo-CD, its tracked path is k8s, your branch is the branch Argo CD tracks, and the cluster/context is correct. Check for unrelated pending changes before editing.
+3. Copy the two updated and three new YAML manifests only. If you have customized the existing Kong configuration or deployment, merge the frontend route and annotation change rather than overwriting those customizations.
 
 ```powershell
-$Zip = "$env:USERPROFILE\Downloads\basic-kong-api-gateway.zip"
 $Lab = "C:\WS\labs\basic-kong-api-gateway"
-New-Item -ItemType Directory -Path "C:\WS\labs" -Force | Out-Null
-if (Test-Path $Lab) { throw "Extraction directory already exists" }
-Expand-Archive -LiteralPath $Zip -DestinationPath "C:\WS\labs"
-Get-ChildItem $Lab -Recurse -File
-
+Set-Location C:\WS\Argo-CD
+git status --short
+git branch --show-current
 kubectl config current-context
 kubectl get nodes
-kubectl get applications.argoproj.io -A
-kubectl -n argocd get application YOUR_APP -o yaml
-kubectl get namespace api-gateway-demo
-# Verify tracked Git URL, targetRevision, path k8s, project, destination,
-# directory include/exclude settings, syncPolicy, health and pending diffs.
-# Stop if the namespace already exists with unrelated resources.
-
-Set-Location C:\WS\Argo-CD
-git remote -v
-git branch --show-current
-git status --short
-if (git status --porcelain) { throw 'Dirty repository; stop' }
-$branch = git branch --show-current
-if (-not $branch) { throw 'Detached HEAD; stop' }
-if ((kubectl config current-context) -ne 'kind-dev-cluster') { throw 'Unexpected context' }
-# Proceed only if this branch matches Argo CD's tracked revision.
-$backup = "C:\WS\backups\argo-k8s-$(Get-Date -Format yyyyMMdd-HHmmss)"
-New-Item -ItemType Directory -Path $backup -Force | Out-Null
-Copy-Item -Path .\k8s\* -Destination $backup -Recurse -ErrorAction Stop
-$files = Get-ChildItem "$Lab\k8s\*.yaml" -File
-if ($files.Count -ne 11) { throw 'Unexpected manifest count' }
+kubectl -n argocd get application my-web-app
+# Only continue after checking status, branch and cluster.
+$files = @(
+  "api-gateway-02-kong-config.yaml",
+  "api-gateway-03-kong-deployment.yaml",
+  "api-gateway-12-frontend-config.yaml",
+  "api-gateway-13-frontend-deployment.yaml",
+  "api-gateway-14-frontend-service.yaml"
+)
 foreach ($f in $files) {
-    if (Test-Path (Join-Path .\k8s $f.Name)) { throw "Filename collision: $($f.Name)" }
+  Copy-Item -LiteralPath (Join-Path "$Lab\k8s" $f) -Destination ".\k8s\$f" -ErrorAction Stop
 }
-$files | Copy-Item -Destination .\k8s -ErrorAction Stop
-git add -- 'k8s/api-gateway-*.yaml'
-git diff --cached --name-status
+foreach ($f in $files) { git add -- "k8s/$f" }
 git diff --cached --stat
 git diff --cached
 ```
 
-Review the changes. Only eleven new lab manifests should be staged.
+Review the diff before committing. The three existing backend deployments and services should not change. The updated Kong Deployment reloads the declarative configuration.
 
 ```powershell
-git commit -m "Add healthy Kong API Gateway practice lab"
-git push origin $branch
+git commit -m "Add Kong API Gateway frontend"
+git push
 ```
+
+Auto-sync will deploy the frontend if enabled; otherwise sync my-web-app after reviewing its diff. A single Kong replica may briefly interrupt API access during rollout.
+
+## Fresh installation
+
+If the lab does not yet exist, copy all 14 manifests from the extracted k8s directory to your existing Git repository's k8s directory (do not delete the directory or overwrite other manifests). Check namespace and file-name collisions. Review the staged changes, commit and push. Do not copy the whole repo over Argo-CD. Existing users should use the five-file upgrade above.
 
 ## Argo CD synchronization
 1. Open your existing Argo CD UI and select your app pointing to k8s.
-2. Refresh and examine the diff. Only new lab resources should appear.
+2. Refresh and examine the diff. Expect three new frontend resources and updates to the existing Kong ConfigMap and Deployment when upgrading. Review all differences.
 3. If manual sync is configured, sync without Prune. If auto-sync is enabled, verify it completed. Never enable pruning for this lab just to resolve an unrelated diff.
 4. Verify Healthy and Synced. Run from either shell:
 ```bash
@@ -152,14 +72,17 @@ kubectl -n api-gateway-demo rollout status deployment/kong --timeout=300s
 kubectl -n api-gateway-demo rollout status deployment/users-service --timeout=180s
 kubectl -n api-gateway-demo rollout status deployment/orders-service --timeout=180s
 kubectl -n api-gateway-demo rollout status deployment/payments-service --timeout=180s
+kubectl -n api-gateway-demo rollout status deployment/frontend-service --timeout=180s
 ```
-Expected result: four Deployments Available 1/1, four Services and four Running/Ready pods. If something fails, do not alter unrelated workloads; share the output.
+Expected result: five Deployments Available 1/1, five Services and five Running/Ready pods. If something fails, do not alter unrelated workloads; share the output.
 
-## Access APIs
+## Access the frontend and APIs
 Keep a dedicated terminal running:
 ```bash
 kubectl -n api-gateway-demo port-forward --address 127.0.0.1 svc/kong 18080:8000
 ```
+Open **http://localhost:18080/** in your browser. The frontend uses the same gateway URL and automatically requests /users, /orders and /payments. Use the request explorer to test /unknown (404).
+
 Use a second terminal. Git Bash:
 ```bash
 curl -i http://127.0.0.1:18080/users
@@ -203,10 +126,18 @@ kubectl -n api-gateway-demo logs deployment/kong --tail=30
 ```
 Use curl.exe in PowerShell. Close the Admin API port-forward when done; do not expose it externally. DB-less configuration changes belong in Git rather than Admin API writes.
 
-## Validation notes
-The package was statically checked for YAML, config consistency, service selectors, ports, namespace, scripts and route-to-service mappings. The three actual Python backend APIs were exercised via local HTTP. Kong's image tag and configuration approach were checked against official documentation, but Docker/Kind, Kong declarative schema parsing, PowerShell and Argo CD runtime were not available in the packaging environment. No cluster changes have been made. The next validation step is the actual deployment in your environment. Optional on your laptop: after deployment, verify Kong's loaded config using `kubectl -n api-gateway-demo exec deployment/kong -- kong config parse /etc/kong/declarative/kong.yml`.
+## Validation and maintenance
+The frontend uses a single HTML document (no npm, custom build, external CDN or image required) hosted using the existing Python slim image. The browser sends API requests directly to Kong through the same origin. All backend APIs remain read-only and return demo data. The frontend reports real HTTP responses, browser timing and Kong headers when present. Missing headers display a dash.
 
-If removing the lab later, remove only these eleven files from Git and review the diff; do not prune unrelated applications. Keep cleanup separate from the first deployment.
+When editing frontend/index.html, update the index.html value in k8s/api-gateway-12-frontend-config.yaml and change the frontend Deployment pod-template config-revision annotation. When modifying gateway/kong.yml, keep the Kong ConfigMap contents identical and bump the Kong Deployment config-revision so the DB-less configuration is loaded on restart.
+
+To validate the Kong config after deployment:
+```bash
+kubectl -n api-gateway-demo exec deployment/kong -- kong config parse /etc/kong/declarative/kong.yml
+```
+The UI and manifest relationships were checked locally; actual Kong/Kind/Argo CD deployment must be verified in your environment. No changes were made to your running cluster or GitHub repository.
+
+To rollback this frontend upgrade, revert the Git commit that adds the three frontend files and updates the two Kong files. Review the Argo CD diff and prune only the three frontend resources if you want them removed. Do not delete the namespace (it contains your APIs).
 
 ## References
 - Kong DB-less mode: https://developer.konghq.com/gateway/db-less-mode/
