@@ -62,8 +62,8 @@ data:
       routes:
       - name: frontend-home
         paths:
-        - ~^/$
-        - ~^/index[.]html$
+        - ~/$
+        - ~/index[.]html$
         protocols:
         - http
         methods:
